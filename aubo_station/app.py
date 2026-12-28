@@ -243,9 +243,11 @@ def main():
     status_monitor.set_requested_mode(window.active_page)
     status_monitor.start()
     app.aboutToQuit.connect(status_monitor.stop)
+    # REAL and SIMULATION share one persistent AUBO description viewer.
+    # Changing the HMI mode must not stop or relaunch RViz.
     window.page_selected.connect(
         lambda page: environment.activate(page)
-        if page in ("REAL", "SIMULATION") else environment.deactivate()
+        if page in ("REAL", "SIMULATION") else None
     )
     window.retry_environment.connect(environment.retry)
     window.set_shutdown_callback(environment.shutdown_async)
