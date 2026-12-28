@@ -61,8 +61,11 @@ scheduled by the HMI. The multi-robot description launch reads this setting
 together with `ROBOT_BASE_POSES`.
 
 Each `ROBOT_BASE_POSES` entry contains a world-frame position in metres and
-roll/pitch/yaw angles in degrees. The same settings determine which robot
-models appear in the cell visualization and where their bases are mounted.
+roll/pitch/yaw angles in degrees. `ROBOT_MODELS` selects the source URDF for
+each robot, while `ROBOT_ROOT_LINKS` and `ROBOT_TOOL_PARENT_LINKS` identify the
+model's root and spray-tool mounting links. Each active robot gets its own
+namespaced description and joint-state publisher, with a unique TF prefix and
+a static transform from the shared `world` frame.
 
 ### HMI and visualization lifecycle
 
