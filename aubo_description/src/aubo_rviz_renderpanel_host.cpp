@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -33,7 +34,13 @@ public:
   {
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     setWindowTitle("AUBO RViz RenderPanel Host");
-    resize(1200, 800);
+    const char * width_value = std::getenv("AUBO_RVIZ_WIDTH");
+    const char * height_value = std::getenv("AUBO_RVIZ_HEIGHT");
+    const int initial_width =
+      width_value != nullptr ? std::max(1, std::atoi(width_value)) : 1200;
+    const int initial_height =
+      height_value != nullptr ? std::max(1, std::atoi(height_value)) : 800;
+    resize(initial_width, initial_height);
     setMinimumSize(1, 1);
 
     auto * central = new QWidget(this);
