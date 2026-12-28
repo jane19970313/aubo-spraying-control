@@ -85,7 +85,7 @@ class RobotEnvironmentManager(QObject):
         if self._process is not None and self._process.poll() is None:
             if self.rviz.is_embedded:
                 self.state_changed.emit(
-                    "READY", f"{mode} AUBO VIEWER READY.", False, True
+                    "VIEWER_READY", f"{mode} AUBO VIEWER READY. Robot control is not connected.", False, True
                 )
             else:
                 self.state_changed.emit(
@@ -216,7 +216,7 @@ class RobotEnvironmentManager(QObject):
             launch_pid=self._process.pid if self._process else None,
         )
         self.state_changed.emit(
-            "READY", f"{self._mode} AUBO VIEWER READY.", False, True
+            "VIEWER_READY", f"{self._mode} AUBO VIEWER READY. Robot control is not connected.", False, True
         )
 
     def _on_rviz_failed(self, message):
