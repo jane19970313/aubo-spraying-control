@@ -91,7 +91,7 @@ ROBOT_TCP_FRAMES = {
     3: "robot3_spray_nozzle_tcp",
 }
 ROBOT_TOPICS = {
-    1: "/paint_visualization",
+    1: "/robot1/paint_visualization",
     2: "/robot2/paint_visualization",
     3: "/robot3/paint_visualization",
 }
