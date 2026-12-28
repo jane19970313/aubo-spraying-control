@@ -283,11 +283,9 @@ class RvizRenderPanelWidget(QWidget):
 
     def stop(self):
         self._poll_timer.stop()
-        self._geometry_timer.stop()
         self._detach_window()
 
     def _detach_window(self):
-        self._geometry_timer.stop()
         if self._window_id is not None:
             self._run_x11_command([
                 "xdotool", "windowunmap", hex(self._window_id),
