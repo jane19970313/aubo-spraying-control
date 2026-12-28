@@ -43,7 +43,8 @@ AUBO_ARCS_HOST = "127.0.0.1"
 AUBO_ARCS_PORT = 30004
 AUBO_ARCS_USERNAME = "aubo"
 AUBO_ARCS_ROBOT_NAME = "rob1"
-AUBO_RPC_PASSWORD_ENV = "AUBO_RPC_PASSWORD"
+# Set the ARCS login password here for the local installation.
+AUBO_ARCS_PASSWORD = ""
 
 # Keep fake joint-state publication opt-in; real mode uses measured ARCS positions.
 AUBO_USE_FAKE_JOINT_STATES = False
