@@ -5,6 +5,7 @@
 #include <string>
 
 #include <QApplication>
+#include <QColor>
 #include <QMainWindow>
 #include <QPalette>
 #include <QSizePolicy>
