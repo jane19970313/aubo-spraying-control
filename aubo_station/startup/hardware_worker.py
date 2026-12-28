@@ -1,15 +1,11 @@
-"""Verify startup prerequisites and a read-only ARCS robot connection."""
+"""Verify startup prerequisites and read-only ARCS connections."""
 
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
-from ..config import (
-    ACTIVE_ROBOTS,
-    AUBO_REAL_ROBOT_NUMBER,
-    AUBO_ARCS_ROBOT_NAME,
-)
+from ..config import ACTIVE_ROBOTS, AUBO_ARCS_SETTING
 from ..services.aubo_sdk_connection import connect_arcs, read_joint_state
 from .cleanup_worker import cleanup_ros_processes
 
@@ -31,15 +27,25 @@ class HardwareInitializationWorker(QThread):
             raise RuntimeError("Startup initialization cancelled")
 
     def run(self):
-        rpc = None
+        active_robots = tuple(int(number) for number in ACTIVE_ROBOTS)
+        connected_rpcs = []
         try:
-            if AUBO_REAL_ROBOT_NUMBER not in (1, 2, 3):
+            if not active_robots:
+                raise RuntimeError("ACTIVE_ROBOTS must contain at least one robot.")
+            if len(set(active_robots)) != len(active_robots) or any(
+                number not in (1, 2, 3) for number in active_robots
+            ):
                 raise RuntimeError(
-                    "AUBO_REAL_ROBOT_NUMBER must be 1, 2, or 3."
+                    "ACTIVE_ROBOTS must contain unique robot numbers from (1, 2, 3)."
                 )
-            if AUBO_REAL_ROBOT_NUMBER not in ACTIVE_ROBOTS:
+            missing = [
+                number for number in active_robots
+                if number not in AUBO_ARCS_SETTING
+            ]
+            if missing:
                 raise RuntimeError(
-                    f"Selected Robot {AUBO_REAL_ROBOT_NUMBER} is not in ACTIVE_ROBOTS."
+                    "Missing AUBO_ARCS_SETTING entries for robots: "
+                    + ", ".join(str(number) for number in missing)
                 )
 
             self.progress.emit("cleanup", "running")
@@ -57,16 +63,30 @@ class HardwareInitializationWorker(QThread):
             self._check_cancelled()
             self.progress.emit("adapter", "complete")
 
-            key = f"robot{AUBO_REAL_ROBOT_NUMBER}"
-            self.progress.emit(key, "running")
-            rpc, _, state = connect_arcs()
-            positions, _ = read_joint_state(state)
-            self._check_cancelled()
-            self.progress.emit(key, "complete")
+            verified = []
+            for robot_number in active_robots:
+                key = f"robot{robot_number}"
+                setting = AUBO_ARCS_SETTING[robot_number]
+                self.progress.emit(key, "running")
+                rpc = None
+                try:
+                    rpc, _, state = connect_arcs(setting)
+                    positions, _ = read_joint_state(state)
+                    self._check_cancelled()
+                    verified.append(
+                        f"Robot {robot_number} ({setting['robot_name']})"
+                    )
+                    self.progress.emit(key, "complete")
+                finally:
+                    if rpc is not None:
+                        try:
+                            rpc.disconnect()
+                        except Exception:
+                            pass
 
             message = (
-                f"ARCS connected; {AUBO_ARCS_ROBOT_NAME} returned six valid "
-                f"joint positions for HMI Robot {AUBO_REAL_ROBOT_NUMBER}."
+                "All active ARCS connections verified; six measured joint "
+                "positions received from " + ", ".join(verified) + "."
             )
             print("AUBO STARTUP READY: " + message, flush=True)
             self.completed.emit(True, message)
@@ -78,7 +98,7 @@ class HardwareInitializationWorker(QThread):
             )
             self.completed.emit(False, f"{type(exc).__name__}: {exc}")
         finally:
-            if rpc is not None:
+            for rpc in connected_rpcs:
                 try:
                     rpc.disconnect()
                 except Exception:
