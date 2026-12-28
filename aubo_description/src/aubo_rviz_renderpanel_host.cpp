@@ -4,6 +4,8 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <sstream>
+#include <vector>
 
 #include <QApplication>
 #include <QMainWindow>
@@ -89,19 +91,56 @@ public:
       throw std::runtime_error("Could not create RViz Grid display.");
     }
 
-    auto * robot = manager_->createDisplay(
-      "rviz_default_plugins/RobotModel", "AUBO Robot Model", true);
-    if (robot == nullptr) {
-      throw std::runtime_error("Could not create AUBO RobotModel display.");
+    auto * tf = manager_->createDisplay(
+      "rviz_default_plugins/TF", "World Coordinate Frames", true);
+    if (tf == nullptr) {
+      throw std::runtime_error("Could not create RViz TF display.");
+    }
+    if (auto * show_axes = tf->subProp("Show Axes")) {
+      show_axes->setValue(true);
+    }
+    if (auto * show_names = tf->subProp("Show Names")) {
+      show_names->setValue(true);
     }
 
-    auto * description_source = robot->subProp("Description Source");
-    if (description_source != nullptr) {
-      description_source->setValue("Topic");
-    }
-    auto * description_topic = robot->subProp("Description Topic");
-    if (description_topic != nullptr) {
-      description_topic->setValue("/robot_description");
+    const char * robots_value = std::getenv("AUBO_RVIZ_ROBOTS");
+    if (robots_value != nullptr && robots_value[0] != '\0') {
+      std::stringstream robot_stream(robots_value);
+      std::string robot_id;
+      while (std::getline(robot_stream, robot_id, ',')) {
+        if (robot_id.empty()) {
+          continue;
+        }
+        const std::string prefix = "robot" + robot_id + "_";
+        auto * robot = manager_->createDisplay(
+          "rviz_default_plugins/RobotModel",
+          "AUBO Robot " + robot_id,
+          true);
+        if (robot == nullptr) {
+          throw std::runtime_error("Could not create an AUBO RobotModel display.");
+        }
+        if (auto * source = robot->subProp("Description Source")) {
+          source->setValue("Topic");
+        }
+        if (auto * topic = robot->subProp("Description Topic")) {
+          topic->setValue("/robot" + robot_id + "/robot_description");
+        }
+        if (auto * tf_prefix = robot->subProp("TF Prefix")) {
+          tf_prefix->setValue(prefix);
+        }
+      }
+    } else {
+      auto * robot = manager_->createDisplay(
+        "rviz_default_plugins/RobotModel", "AUBO Robot Model", true);
+      if (robot == nullptr) {
+        throw std::runtime_error("Could not create AUBO RobotModel display.");
+      }
+      if (auto * source = robot->subProp("Description Source")) {
+        source->setValue("Topic");
+      }
+      if (auto * topic = robot->subProp("Description Topic")) {
+        topic->setValue("/robot_description");
+      }
     }
 
     auto * move_camera =
