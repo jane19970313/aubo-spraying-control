@@ -146,7 +146,7 @@ class RobotEnvironmentManager(QObject):
             "unset GTK_PATH LD_PRELOAD LD_AUDIT && "
             "exec ros2 launch aubo_description aubo_viewer.launch.py"
         )
-        log_file_path = daily_log_path("real")
+        log_file_path = daily_log_path("aubo_viewer")
         try:
             self._process = subprocess.Popen(
                 ["/bin/bash", "-lc", command],
@@ -157,7 +157,7 @@ class RobotEnvironmentManager(QObject):
                 start_new_session=True,
             )
             start_timestamped_reader(
-                self._process.stdout, "real", "aubo_viewer"
+                self._process.stdout, "aubo_viewer", "aubo_viewer"
             )
             self._log_file = _ReaderManagedLog()
         except OSError as exc:
@@ -195,7 +195,7 @@ class RobotEnvironmentManager(QObject):
         returncode = self._process.poll()
         if returncode is not None:
             mode = self._mode or "ROBOT"
-            log_file_path = daily_log_path("real")
+            log_file_path = daily_log_path("aubo_viewer")
             self._diag(
                 "AUBO_VIEWER_EXITED",
                 mode=mode,
