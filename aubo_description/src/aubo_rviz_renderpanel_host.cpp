@@ -106,18 +106,6 @@ public:
       radius->setValue(0.02);
     }
 
-    auto * tf = manager_->createDisplay(
-      "rviz_default_plugins/TF", "World Coordinate Frames", true);
-    if (tf == nullptr) {
-      throw std::runtime_error("Could not create RViz TF display.");
-    }
-    if (auto * show_axes = tf->subProp("Show Axes")) {
-      show_axes->setValue(true);
-    }
-    if (auto * show_names = tf->subProp("Show Names")) {
-      show_names->setValue(true);
-    }
-
     const char * robots_value = std::getenv("AUBO_RVIZ_ROBOTS");
     if (robots_value != nullptr && robots_value[0] != '\0') {
       std::stringstream robot_stream(robots_value);
