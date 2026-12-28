@@ -1,24 +1,23 @@
 """Shared read-only connection helpers for the AUBO ARCS RPC endpoint."""
 
 import math
-import os
 
 from ..config import (
     AUBO_ARCS_HOST,
     AUBO_ARCS_PORT,
     AUBO_ARCS_USERNAME,
     AUBO_ARCS_ROBOT_NAME,
-    AUBO_RPC_PASSWORD_ENV,
+    AUBO_ARCS_PASSWORD,
 )
 
 
 def connect_arcs():
     """Connect and authenticate to ARCS; return (rpc, robot, robot_state)."""
-    password = os.environ.get(AUBO_RPC_PASSWORD_ENV, "")
+    password = AUBO_ARCS_PASSWORD
     if not password:
         raise RuntimeError(
-            f"Missing {AUBO_RPC_PASSWORD_ENV}. Set it in the shell before "
-            "starting Operator Station; the password is never stored in config."
+            "AUBO_ARCS_PASSWORD is empty. Set the ARCS login password "
+            "in aubo_station/config.py."
         )
 
     try:
