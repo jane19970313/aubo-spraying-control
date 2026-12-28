@@ -44,7 +44,7 @@ AUBO_ARCS_PORT = 30004
 AUBO_ARCS_USERNAME = "aubo"
 AUBO_ARCS_ROBOT_NAME = "rob1"
 # Set the ARCS login password here for the local installation.
-AUBO_ARCS_PASSWORD = ""
+AUBO_ARCS_PASSWORD = "ajau"
 
 # Keep fake joint-state publication opt-in; real mode uses measured ARCS positions.
 AUBO_USE_FAKE_JOINT_STATES = False
@@ -56,9 +56,9 @@ ACTIVE_ROBOTS = (1, 2, 3)
 # World installation pose for each robot: ((x, y, z) in meters,
 # (roll, pitch, yaw) in degrees). These are the established cell defaults.
 ROBOT_BASE_POSES = {
-    1: ((0.9400, 0.6550, 0.8000), (0.0, 0.0, 180.0)),
-    2: ((0.3945, -0.5000, 0.5000), (0.0, 0.0, 60.0)),
-    3: ((1.7000, -0.4500, 0.8000), (0.0, 0.0, 90.0)),
+    1: ((0.9400, 0.6400, 0.8000), (0.0, 0.0, 0.0)),
+    2: ((0.3950, -0.5000, 0.5000), (0.0, 0.0, 180.0)),
+    3: ((1.7000, -0.4500, 0.8000), (0.0, 0.0, 180.0)),
 }
 
 # Robot model file (without extension) and model-specific tool/root frames.
