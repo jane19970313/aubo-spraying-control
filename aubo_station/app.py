@@ -225,10 +225,9 @@ def main():
     app.aboutToQuit.connect(painting_orchestrator.shutdown)
 
     rviz_widget = RvizRenderPanelWidget(window.trajectory_pane)
-    # Wait for the restarted RViz displays to initialize before replaying cached markers.
+    # Replay cached markers after the single shared AUBO RViz instance starts.
     def republish_visualization_after_embed():
-        # RViz may recreate its MarkerArray subscriptions after a mode switch.
-        # Replay cached STL/path markers several times while DDS discovery settles.
+        # Allow RViz subscriptions and DDS discovery to settle after initial launch.
         for delay_ms in (500, 1500, 3000, 5000):
             QTimer.singleShot(delay_ms, visualization.publish_now)
 
