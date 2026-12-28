@@ -146,6 +146,30 @@ public:
       }
     }
 
+
+    const char * marker_topics_value = std::getenv("AUBO_RVIZ_MARKER_TOPICS");
+    if (marker_topics_value != nullptr && marker_topics_value[0] != '\0') {
+      std::stringstream marker_stream(marker_topics_value);
+      std::string marker_topic;
+      std::size_t marker_index = 1;
+      while (std::getline(marker_stream, marker_topic, ',')) {
+        if (marker_topic.empty()) {
+          continue;
+        }
+        auto * markers = manager_->createDisplay(
+          "rviz_default_plugins/MarkerArray",
+          QString::fromStdString("Robot " + std::to_string(marker_index) + " Product and Trajectory"),
+          true);
+        if (markers == nullptr) {
+          throw std::runtime_error("Could not create an RViz MarkerArray display.");
+        }
+        if (auto * topic = markers->subProp("Marker Topic")) {
+          topic->setValue(QString::fromStdString(marker_topic));
+        }
+        ++marker_index;
+      }
+    }
+
     auto * move_camera =
       manager_->getToolManager()->addTool("rviz_default_plugins/MoveCamera");
     manager_->getToolManager()->setDefaultTool(move_camera);
