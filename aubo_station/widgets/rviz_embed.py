@@ -37,6 +37,7 @@ class RvizRenderPanelWidget(QWidget):
         self._viewport_window_id = None
         self._reparent_succeeded = False
         self._map_succeeded = False
+        self._fit_applied = False
         self._verified_embedded = False
         self._deadline = 0.0
         self._poll_timer = QTimer(self)
@@ -88,6 +89,7 @@ class RvizRenderPanelWidget(QWidget):
         self._viewport_window_id = int(self.winId())
         self._reparent_succeeded = False
         self._map_succeeded = False
+        self._fit_applied = False
         self._verified_embedded = False
         self._show_placeholder("CONNECTING TO AUBO RVIZ...")
         self._deadline = time.monotonic() + 30.0
@@ -247,7 +249,9 @@ class RvizRenderPanelWidget(QWidget):
                     )
 
                 if self._map_succeeded:
-                    self._fit_window()
+                    if not self._fit_applied:
+                        self._fit_window()
+                        self._fit_applied = True
                     info = self._window_info(self._window_id)
                     if (
                         info is not None
@@ -292,6 +296,7 @@ class RvizRenderPanelWidget(QWidget):
         self._viewport_window_id = None
         self._reparent_succeeded = False
         self._map_succeeded = False
+        self._fit_applied = False
         self._verified_embedded = False
         self._launch_pid = None
         self._show_placeholder()
