@@ -101,7 +101,8 @@ def _launch_setup(context, *args, **kwargs):
     }
 
     return [
-        SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=",".join(str(robot) for robot in active_robots)),
+        SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=""),
+        SetEnvironmentVariable(name="AUBO_RVIZ_ROBOT_IDS", value=",".join(str(robot) for robot in active_robots)),
         SetEnvironmentVariable(
             name="AUBO_RVIZ_MARKER_TOPICS",
             value=",".join(ROBOT_TOPICS[robot] for robot in active_robots),
