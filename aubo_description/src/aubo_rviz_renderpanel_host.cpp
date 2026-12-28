@@ -5,9 +5,7 @@
 #include <string>
 
 #include <QApplication>
-#include <QColor>
 #include <QMainWindow>
-#include <QPalette>
 #include <QSizePolicy>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -38,34 +36,19 @@ public:
     resize(1200, 800);
     setMinimumSize(1, 1);
 
-    // Remove the default Qt light palette and every widget frame around RViz.
-    setStyleSheet(
-      "QMainWindow, QWidget {"
-      " background-color: #050A10;"
-      " border: 0px;"
-      " padding: 0px;"
-      " margin: 0px;"
-      "}"
-    );
-    QPalette dark_palette = palette();
-    dark_palette.setColor(QPalette::Window, QColor("#050A10"));
-    dark_palette.setColor(QPalette::Base, QColor("#050A10"));
-    setPalette(dark_palette);
-    setAutoFillBackground(false);
-
     auto * central = new QWidget(this);
-    central->setContentsMargins(0, 0, 0, 0);
-    central->setAutoFillBackground(false);
+    central->setAttribute(Qt::WA_StyledBackground, true);
+    central->setStyleSheet(
+      "QWidget { background-color:#050A10; border:0px; padding:0px; }");
+    central->setMinimumSize(1, 1);
     auto * layout = new QVBoxLayout(central);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
     render_panel_ = new rviz_common::RenderPanel(central);
+    render_panel_->setAttribute(Qt::WA_StyledBackground, true);
     render_panel_->setStyleSheet(
-      "QWidget { background-color: #050A10; border: 0px; padding: 0px; margin: 0px; }"
-    );
-    render_panel_->setAutoFillBackground(false);
-    render_panel_->setContentsMargins(0, 0, 0, 0);
+      "QWidget { background-color:#050A10; border:0px; padding:0px; }");
     render_panel_->setMinimumSize(1, 1);
     render_panel_->setSizePolicy(
       QSizePolicy::Expanding, QSizePolicy::Expanding);
