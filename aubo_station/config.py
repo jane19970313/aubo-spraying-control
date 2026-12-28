@@ -36,6 +36,18 @@ ROBOT_HOME_LOG_KEYS = {
 }
 
 
+# ARCS read-only connection used for the first physical robot integration.
+# The ARCS instance exposes its SDK RPC endpoint; ARCS handles the controller fieldbus.
+AUBO_REAL_ROBOT_NUMBER = 1
+AUBO_ARCS_HOST = "127.0.0.1"
+AUBO_ARCS_PORT = 30004
+AUBO_ARCS_USERNAME = "aubo"
+AUBO_ARCS_ROBOT_NAME = "rob1"
+AUBO_RPC_PASSWORD_ENV = "AUBO_RPC_PASSWORD"
+
+# Keep fake joint-state publication opt-in; real mode uses measured ARCS positions.
+AUBO_USE_FAKE_JOINT_STATES = False
+
 # Robots listed here are the only robots required and scheduled by the HMI.
 # Robot 2 and 3 controller filenames are reserved for the planned scripts.
 ACTIVE_ROBOTS = (1, 2, 3)
