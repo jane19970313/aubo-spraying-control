@@ -28,7 +28,6 @@ class HardwareInitializationWorker(QThread):
 
     def run(self):
         active_robots = tuple(int(number) for number in ACTIVE_ROBOTS)
-        connected_rpcs = []
         try:
             if not active_robots:
                 raise RuntimeError("ACTIVE_ROBOTS must contain at least one robot.")
@@ -71,12 +70,16 @@ class HardwareInitializationWorker(QThread):
                 rpc = None
                 try:
                     rpc, _, state = connect_arcs(setting)
-                    positions, _ = read_joint_state(state)
+                    read_joint_state(state)
                     self._check_cancelled()
                     verified.append(
                         f"Robot {robot_number} ({setting['robot_name']})"
                     )
                     self.progress.emit(key, "complete")
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Robot {robot_number} ARCS verification failed: {exc}"
+                    ) from exc
                 finally:
                     if rpc is not None:
                         try:
@@ -97,9 +100,3 @@ class HardwareInitializationWorker(QThread):
                 flush=True,
             )
             self.completed.emit(False, f"{type(exc).__name__}: {exc}")
-        finally:
-            for rpc in connected_rpcs:
-                try:
-                    rpc.disconnect()
-                except Exception:
-                    pass
