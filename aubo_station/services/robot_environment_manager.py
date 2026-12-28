@@ -307,7 +307,6 @@ class RobotEnvironmentManager(QObject):
         self._pending_mode = None
         self._shutdown_requested = True
         self._last_shutdown_status = None
-        self._rviz_restart_timer.stop()
         self.shutdown_progress.emit(
             f"RViz: {'STOPPING' if self.rviz.is_running else 'STOPPED'}\n"
             f"AUBO Viewer: {'STOPPING' if self._process is not None else 'STOPPED'}"
@@ -317,7 +316,6 @@ class RobotEnvironmentManager(QObject):
     def shutdown(self):
         self._diag("SHUTDOWN_REQUEST", mode=self._mode)
         self._pending_mode = None
-        self._rviz_restart_timer.stop()
         self._poll_timer.stop()
 
         process = self._process
