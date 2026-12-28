@@ -129,7 +129,7 @@ public:
         const std::string prefix = "robot" + robot_id + "_";
         auto * robot = manager_->createDisplay(
           "rviz_default_plugins/RobotModel",
-          "AUBO Robot " + robot_id,
+          QString::fromStdString("AUBO Robot " + robot_id),
           true);
         if (robot == nullptr) {
           throw std::runtime_error("Could not create an AUBO RobotModel display.");
