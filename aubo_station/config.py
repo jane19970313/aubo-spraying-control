@@ -48,6 +48,23 @@ ROBOT_BASE_POSES = {
     3: ((1.7000, -0.4500, 0.8000), (0.0, 0.0, 90.0)),
 }
 
+# Robot model file (without extension) and model-specific tool/root frames.
+ROBOT_MODELS = {
+    1: "aubo_i5",
+    2: "aubo_i5",
+    3: "aubo_i5",
+}
+ROBOT_ROOT_LINKS = {
+    1: "world",
+    2: "world",
+    3: "world",
+}
+ROBOT_TOOL_PARENT_LINKS = {
+    1: "wrist3_Link",
+    2: "wrist3_Link",
+    3: "wrist3_Link",
+}
+
 # Actual TCP speed sampling and display update frequency.
 PAINTING_SPEED_UPDATE_HZ = 2.0
 
