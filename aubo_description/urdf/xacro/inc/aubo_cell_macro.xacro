@@ -13,7 +13,7 @@
       <geometry>
         <mesh filename="package://aubo_description/meshes/aubo_i5/visual/link0.DAE" />
       </geometry>
-      <material name="">
+      <material name="${prefix}aubo_default_material">
         <color rgba="1 1 1 1" />
       </material>
     </visual>
@@ -36,7 +36,7 @@
       <geometry>
         <mesh filename="package://aubo_description/meshes/aubo_i5/visual/link1.DAE" />
       </geometry>
-      <material name="">
+      <material name="${prefix}aubo_default_material">
         <color rgba="1 1 1 1" />
       </material>
     </visual>
@@ -67,7 +67,7 @@
       <geometry>
         <mesh filename="package://aubo_description/meshes/aubo_i5/visual/link2.DAE" />
       </geometry>
-      <material name="">
+      <material name="${prefix}aubo_default_material">
         <color rgba="1 1 1 1" />
       </material>
     </visual>
@@ -98,7 +98,7 @@
       <geometry>
         <mesh filename="package://aubo_description/meshes/aubo_i5/visual/link3.DAE" />
       </geometry>
-      <material name="">
+      <material name="${prefix}aubo_default_material">
         <color rgba="1 1 1 1" />
       </material>
     </visual>
@@ -129,7 +129,7 @@
       <geometry>
         <mesh filename="package://aubo_description/meshes/aubo_i5/visual/link4.DAE" />
       </geometry>
-      <material name="">
+      <material name="${prefix}aubo_default_material">
         <color rgba="1 1 1 1" />
       </material>
     </visual>
@@ -160,7 +160,7 @@
       <geometry>
         <mesh filename="package://aubo_description/meshes/aubo_i5/visual/link5.DAE" />
       </geometry>
-      <material name="">
+      <material name="${prefix}aubo_default_material">
         <color rgba="1 1 1 1" />
       </material>
     </visual>
@@ -191,7 +191,7 @@
       <geometry>
         <mesh filename="package://aubo_description/meshes/aubo_i5/visual/link6.DAE" />
       </geometry>
-      <material name="">
+      <material name="${prefix}aubo_default_material">
         <color rgba="1 1 1 1" />
       </material>
     </visual>
@@ -235,7 +235,7 @@
           <mesh filename="package://aubo_description/meshes/spray_nozzle/electrostatic_spray_gun.stl"
                 scale="0.001 0.001 0.001"/>
         </geometry>
-        <material name="spray_gun_material">
+        <material name="${prefix}spray_gun_material">
           <color rgba="0.22 0.24 0.27 1"/>
         </material>
       </visual>
