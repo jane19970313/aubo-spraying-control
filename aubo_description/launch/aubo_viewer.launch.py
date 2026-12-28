@@ -4,6 +4,7 @@ from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def launch_setup(context, *args, **kwargs):
@@ -26,7 +27,13 @@ def launch_setup(context, *args, **kwargs):
             transmission_hw_interface,
         ]
     )
-    robot_description = {"robot_description": robot_description_content}
+
+    robot_description = {
+        "robot_description": ParameterValue(
+            robot_description_content,
+            value_type=str
+        )
+    }
 
     static_tf_node = Node(
         package="tf2_ros",

@@ -17,6 +17,55 @@
         <origin rpy="0 0 0" xyz="-0.01 0 0"/>
       </collision>
     </link>
+
+    <!-- user code start : 2026-12-24-12-51 : add spray_nozzle -->
+    <link name="spray_nozzle_link">
+      <inertial>
+        <origin xyz="0 0 0.045" rpy="0 0 0"/>
+        <mass value="0.8"/>
+        <inertia
+          ixx="0.002"
+          ixy="0"
+          ixz="0"
+          iyy="0.002"
+          iyz="0"
+          izz="0.001"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh
+            filename="package://aubo_description/meshes/spray_nozzle/electrostatic_spray_gun.stl"
+            scale="0.001 0.001 0.001"/>
+        </geometry>
+        <material name="spray_gun_material">
+          <color rgba="0.22 0.24 0.27 1"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh
+            filename="package://aubo_description/meshes/spray_nozzle/electrostatic_spray_gun.stl"
+            scale="0.001 0.001 0.001"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="spray_nozzle_joint" type="fixed">
+      <parent link="wrist3_Link"/>
+      <child link="spray_nozzle_link"/>
+      <origin xyz="0 0 0.15" rpy="0 1.57 0"/>
+    </joint>
+
+    <link name="spray_nozzle_tcp"/>
+
+    <joint name="spray_nozzle_tcp_joint" type="fixed">
+      <parent link="spray_nozzle_link"/>
+      <child link="spray_nozzle_tcp"/>
+      <origin xyz="0 0 0.200" rpy="0 0 0"/>
+    </joint>
+    <!-- user code end -->
     
     <transmission name="shoulder_trans">
       <type>transmission_interface/SimpleTransmission</type>
