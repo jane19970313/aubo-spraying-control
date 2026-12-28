@@ -78,7 +78,7 @@ PRODUCT_INFEED_X = -0.5
 MEGAPOSE_ENTRY_X = PRODUCT_INFEED_X
 CONVEYOR_MAX_X = 5.1
 
-# TF frame IDs after the per-robot frame_prefix is applied by robot_state_publisher.
+# TF frame IDs are prefixed directly in the shared multi-robot cell Xacro.
 # Trajectory markers and TCP measurements use each robot's base frame and spray TCP.
 ROBOT_FRAMES = {
     1: "robot1_base_link",
