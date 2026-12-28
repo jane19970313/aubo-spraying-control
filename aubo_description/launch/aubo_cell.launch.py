@@ -19,6 +19,7 @@ from aubo_station.config import (
     ROBOT_MODELS,
     ROBOT_ROOT_LINKS,
     ROBOT_TOOL_PARENT_LINKS,
+    ROBOT_TOPICS,
 )
 
 
@@ -100,7 +101,11 @@ def _launch_setup(context, *args, **kwargs):
     }
 
     return [
-        SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=""),
+        SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=",".join(str(robot) for robot in active_robots)),
+        SetEnvironmentVariable(
+            name="AUBO_RVIZ_MARKER_TOPICS",
+            value=",".join(ROBOT_TOPICS[robot] for robot in active_robots),
+        ),
         SetEnvironmentVariable(name="AUBO_RVIZ_TARGET_FRAME", value="world"),
         SetEnvironmentVariable(name="AUBO_RVIZ_CAMERA_DISTANCE", value="4.5"),
         Node(
