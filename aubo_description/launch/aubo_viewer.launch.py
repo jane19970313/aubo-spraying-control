@@ -10,7 +10,6 @@ def launch_setup(context, *args, **kwargs):
     robot_model = LaunchConfiguration("robot_model")
     transmission_hw_interface = LaunchConfiguration("transmission_hw_interface")
     use_joint_state_gui = LaunchConfiguration("use_joint_state_gui")
-    rviz_config = LaunchConfiguration("rviz_config")
 
     robot_description_content = Command(
         [
@@ -36,7 +35,6 @@ def launch_setup(context, *args, **kwargs):
         output="log",
         arguments=["0", "0", "0", "0", "0", "0", "world", "base_link"],
     )
-
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
@@ -44,7 +42,6 @@ def launch_setup(context, *args, **kwargs):
         output="both",
         parameters=[robot_description],
     )
-
     joint_state_publisher_node = Node(
         package="joint_state_publisher",
         executable="joint_state_publisher",
@@ -53,7 +50,6 @@ def launch_setup(context, *args, **kwargs):
         condition=UnlessCondition(use_joint_state_gui),
         parameters=[robot_description],
     )
-
     joint_state_publisher_gui_node = Node(
         package="joint_state_publisher_gui",
         executable="joint_state_publisher_gui",
@@ -62,22 +58,19 @@ def launch_setup(context, *args, **kwargs):
         condition=IfCondition(use_joint_state_gui),
         parameters=[robot_description],
     )
-
-    rviz_node = Node(
-        package="rviz2",
-        executable="rviz2",
-        name="rviz2",
-        output="log",
-        arguments=["-d", rviz_config],
+    rviz_host_node = Node(
+        package="aubo_description",
+        executable="aubo_rviz_renderpanel_host",
+        name="aubo_rviz_renderpanel_host",
+        output="both",
         parameters=[robot_description],
     )
-
     return [
         static_tf_node,
         robot_state_publisher_node,
         joint_state_publisher_node,
         joint_state_publisher_gui_node,
-        rviz_node,
+        rviz_host_node,
     ]
 
 
@@ -95,16 +88,8 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             "use_joint_state_gui",
-            default_value="true",
+            default_value="false",
             description="Whether to start joint_state_publisher_gui instead of joint_state_publisher.",
         ),
-        DeclareLaunchArgument(
-            "rviz_config",
-            default_value=PathJoinSubstitution(
-                [FindPackageShare("aubo_description"), "rviz", "view_robot.rviz"]
-            ),
-            description="Absolute path to the RViz config file.",
-        ),
     ]
-
     return LaunchDescription(declared_arguments + [OpaqueFunction(function=launch_setup)])
