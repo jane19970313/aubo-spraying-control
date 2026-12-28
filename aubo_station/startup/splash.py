@@ -50,7 +50,7 @@ class _SplashArtwork(QLabel):
 class StartupSplash(QDialog):
     def __init__(self, workspace, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("OPERATOR STATION STARTUP")
+        self.setWindowTitle("AUBO STATION STARTUP")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setModal(True)
         self.setFixedSize(1080, 790)
@@ -94,7 +94,7 @@ class StartupSplash(QDialog):
         flow_row.setSpacing(5)
         for index, (key, label) in enumerate((
             ("cleanup", "SYSTEM CLEANUP"),
-            ("adapter", "USB-CAN"),
+            ("adapter", "ETHERCAT"),
             ("robot1", "ROBOT 1"),
             ("robot2", "ROBOT 2"),
             ("robot3", "ROBOT 3"),
@@ -151,7 +151,7 @@ class StartupSplash(QDialog):
     def _start_worker(self):
         self.retry_button.hide()
         self.exit_button.hide()
-        for key, label in (("cleanup", "SYSTEM CLEANUP"), ("adapter", "USB-CAN"),
+        for key, label in (("cleanup", "SYSTEM CLEANUP"), ("adapter", "ETHERCAT"),
                            ("robot1", "ROBOT 1"), ("robot2", "ROBOT 2"), ("robot3", "ROBOT 3")):
             self.rows[key].setText("WAITING")
             self.rows[key].setStyleSheet("color:#8FA8B5;")
