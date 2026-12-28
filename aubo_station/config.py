@@ -38,7 +38,15 @@ ROBOT_HOME_LOG_KEYS = {
 
 # Robots listed here are the only robots required and scheduled by the HMI.
 # Robot 2 and 3 controller filenames are reserved for the planned scripts.
-ACTIVE_ROBOTS = (1,2,3)
+ACTIVE_ROBOTS = (1, 2, 3)
+
+# World installation pose for each robot: ((x, y, z) in meters,
+# (roll, pitch, yaw) in degrees). These are the established cell defaults.
+ROBOT_BASE_POSES = {
+    1: ((0.9400, 0.6550, 0.8000), (0.0, 0.0, 180.0)),
+    2: ((0.3945, -0.5000, 0.5000), (0.0, 0.0, 60.0)),
+    3: ((1.7000, -0.4500, 0.8000), (0.0, 0.0, 90.0)),
+}
 
 # Actual TCP speed sampling and display update frequency.
 PAINTING_SPEED_UPDATE_HZ = 2.0
