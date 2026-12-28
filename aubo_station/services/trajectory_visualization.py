@@ -123,7 +123,7 @@ class TrajectoryVisualizationManager(QObject):
             )
             publishers = {
                 robot: node.create_publisher(
-                    MarkerArray, ROBOT_TOPICS[robot], qos
+                    MarkerArray, f"{ROBOT_TOPICS[robot]}_array", qos
                 )
                 for robot in ACTIVE_ROBOTS
             }
