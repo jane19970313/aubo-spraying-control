@@ -85,6 +85,7 @@ class OperatorHMI(QMainWindow):
         self.setMinimumSize(1280, 720)
         self.selected_product = ""
         self._environment_ready = False
+        self._viewer_ready = False
         self._operation_state = "READY"
         self._operation_safety_check = None
         self._operation_elapsed_seconds = 0.0
@@ -764,7 +765,9 @@ class OperatorHMI(QMainWindow):
         widget.hide()
 
     def set_environment_state(self, state, message, retry=False, show_rviz=False):
-        self._environment_ready = str(state).upper() == "READY"
+        normalized_state = str(state).upper()
+        self._viewer_ready = normalized_state in ("VIEWER_READY", "READY")
+        self._environment_ready = normalized_state == "READY"
         self._refresh_start_enabled()
         self.trajectory_pane.view.setText(message)
         self.trajectory_pane.retry_button.setVisible(bool(retry) and not show_rviz)
@@ -811,6 +814,8 @@ class OperatorHMI(QMainWindow):
 
         if not has_product:
             start_reason = "Select a product first."
+        elif not self._environment_ready and self._viewer_ready:
+            start_reason = "The AUBO viewer is ready; robot motion control is not connected yet."
         elif not self._environment_ready:
             start_reason = "Waiting for the AUBO 3D viewer to be ready."
         elif state != "READY":
