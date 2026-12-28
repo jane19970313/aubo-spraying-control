@@ -148,6 +148,8 @@ class RobotEnvironmentManager(QObject):
             "source ~/aubo_ws/install/setup.bash && "
             "unset GTK_PATH LD_PRELOAD LD_AUDIT && "
             f"export AUBO_RVIZ_WINDOW_ID_FILE={window_id_file} && "
+            f"export AUBO_RVIZ_WIDTH={max(1, round(self.rviz.width() * self.rviz.devicePixelRatioF()))} && "
+            f"export AUBO_RVIZ_HEIGHT={max(1, round(self.rviz.height() * self.rviz.devicePixelRatioF()))} && "
             "exec ros2 launch aubo_description aubo_viewer.launch.py"
         )
         log_file_path = daily_log_path("aubo_viewer")
