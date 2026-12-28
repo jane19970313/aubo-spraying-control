@@ -3,7 +3,7 @@ import math
 import sys
 
 from launch import LaunchDescription
-from launch.actions import OpaqueFunction
+from launch.actions import OpaqueFunction, SetEnvironmentVariable
 from launch.substitutions import Command, FindExecutable, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -83,7 +83,19 @@ def _launch_setup(context, *args, **kwargs):
         output="both",
         parameters=[robot_description],
     )
-    return [robot_state_publisher, joint_state_publisher, rviz_host]
+    return [
+        SetEnvironmentVariable(
+            name="AUBO_RVIZ_TARGET_FRAME",
+            value="world",
+        ),
+        SetEnvironmentVariable(
+            name="AUBO_RVIZ_CAMERA_DISTANCE",
+            value="4.5",
+        ),
+        robot_state_publisher,
+        joint_state_publisher,
+        rviz_host,
+    ]
 
 
 def generate_launch_description():
