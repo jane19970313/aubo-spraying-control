@@ -1,6 +1,7 @@
-# Standalone Operator Station
+# AUBO Operator Station
 
-This application is separate from the existing Control Station.
+The AUBO Operator Station reuses the existing Operator HMI layout and starts one
+shared AUBO description viewer for both REAL and SIMULATION pages.
 
 ## Launch
 
@@ -11,20 +12,24 @@ cd ~/aubo_ws/aubo_station
 bash run_operator_hmi.sh
 ```
 
-## One-time CAN helper installation
+## AUBO RViz viewer
 
-The startup application configures CAN interfaces can1, can0, and can2 through a restricted root-owned helper. Install it once:
+The HMI starts the viewer with:
 
 ```bash
-sudo bash ~/aubo_ws/aubo_station/scripts/install_can_helper.sh
+ros2 launch aubo_description aubo_viewer.launch.py
 ```
 
-## Robot mapping
+The launch must be available in `~/aubo_ws/install`. The RViz2 window is
+embedded in the right-hand 3D view of the HMI. Switching between REAL and
+SIMULATION keeps this same viewer running; it is stopped when the HMI exits.
 
-- Robot 1: can1
-- Robot 2: can0
-- Robot 3: can2
+RViz embedding requires an X11 desktop session and the `xdotool` and
+`xwininfo` utilities.
 
-Each robot uses arm motor IDs 1-7. Motor ID 8 is excluded. Robot initialization runs sequentially; motor feedback is checked before the five-second smooth zero calibration. A failure stops startup and keeps the HMI closed. Detailed diagnostics are written to the launching terminal; the splash only reports the failed robot or startup stage.
+## Robot-control status
 
-The existing Control Station and its launchers are not modified.
+The AUBO description viewer is a visualization-only launch. Its successful
+startup does not mean that an AUBO controller or motion backend is connected.
+The HMI therefore keeps painting START disabled until the AUBO motion-control
+backend is integrated and reports ready.
