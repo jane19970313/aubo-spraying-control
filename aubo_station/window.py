@@ -812,7 +812,7 @@ class OperatorHMI(QMainWindow):
         if not has_product:
             start_reason = "Select a product first."
         elif not self._environment_ready:
-            start_reason = "Waiting for active robot MoveIt nodes to be ready."
+            start_reason = "Waiting for the AUBO 3D viewer to be ready."
         elif state != "READY":
             start_reason = f"START is locked while the operation state is {state}."
         else:
