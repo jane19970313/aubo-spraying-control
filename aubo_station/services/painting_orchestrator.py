@@ -42,10 +42,10 @@ class PaintingOrchestrator(QObject):
     state_changed = Signal(str, str)
     metrics_changed = Signal(object)
     painting_activity_changed = Signal(int, bool)
-    WORKSPACE = Path.home() / "openarmx_ws"
-    SCRIPTS_DIR = WORKSPACE / "openarmx-control" / "scripts"
+    WORKSPACE = Path.home() / "aubo_ws"
+    SCRIPTS_DIR = WORKSPACE / "aubo-control" / "scripts"
     SETUP_FILE = WORKSPACE / "install" / "setup.bash"
-    IPC_DIR = Path("/tmp/openarmx_operator_station")
+    IPC_DIR = Path("/tmp/aubo_operator_station")
     PAUSE_TIMEOUT_SECONDS = 60.0
 
     def __init__(self, parent=None):

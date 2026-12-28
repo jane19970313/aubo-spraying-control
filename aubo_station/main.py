@@ -10,7 +10,7 @@ from .startup.splash import StartupSplash
 
 
 def main():
-    workspace = Path.home() / "openarmx_ws"
+    workspace = Path.home() / "aubo_ws"
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     splash = StartupSplash(workspace)

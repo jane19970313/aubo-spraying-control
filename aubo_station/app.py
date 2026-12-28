@@ -200,7 +200,7 @@ def main():
         # Use a private copy of the Control Station camera widget; do not modify
         # or import its implementation into the Control Station package.
         megapose_camera = MegaPoseCameraWidget(
-            Path.home() / "openarmx_ws" / "megapose6d_cpu",
+            Path.home() / "aubo_ws" / "megapose6d_cpu",
             window,
         )
         window.set_megapose_widget(megapose_camera)

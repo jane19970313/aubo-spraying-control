@@ -11,9 +11,9 @@ class CsvJsonTrajectoryManager(QObject):
     state_changed = Signal(str, str)
     home_state_changed = Signal(str, str)
 
-    WORKSPACE = Path.home() / "openarmx_ws"
-    SCRIPTS_DIR = WORKSPACE / "openarmx-control" / "scripts"
-    SCRIPT = SCRIPTS_DIR / "openarmx_csv_tcp_json_path.py"
+    WORKSPACE = Path.home() / "aubo_ws"
+    SCRIPTS_DIR = WORKSPACE / "aubo-control" / "scripts"
+    SCRIPT = SCRIPTS_DIR / "aubo_csv_tcp_json_path.py"
     HOME_SCRIPT = SCRIPTS_DIR / "backhome.py"
     LOG_FILE = Path("/tmp/operator_station_csv_json_path.log")
     HOME_LOG_FILE = Path("/tmp/operator_station_backhome.log")

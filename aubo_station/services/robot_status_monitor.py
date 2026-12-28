@@ -76,7 +76,7 @@ class RobotStatusMonitor(QThread):
     def _ros_command(command, timeout=2.0):
         shell = (
             "source /opt/ros/humble/setup.bash >/dev/null 2>&1 && "
-            "source ~/openarmx_ws/install/setup.bash >/dev/null 2>&1 && "
+            "source ~/aubo_ws/install/setup.bash >/dev/null 2>&1 && "
             + command
         )
         env = os.environ.copy()

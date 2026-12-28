@@ -91,7 +91,7 @@ class RvizRenderPanelWidget(QWidget):
 
         command = (
             "source /opt/ros/humble/setup.bash && "
-            "source ~/openarmx_ws/install/setup.bash && "
+            "source ~/aubo_ws/install/setup.bash && "
             "unset GTK_PATH LD_PRELOAD LD_AUDIT && "
             "export OPENARMX_RVIZ_WINDOW_ID_FILE=/tmp/openarmx_rviz_renderpanel_host.window_id && "
             f"export OPENARMX_RVIZ_WIDTH={max(1, round(self.width() * self.devicePixelRatioF()))} && "

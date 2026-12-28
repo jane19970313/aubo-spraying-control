@@ -24,8 +24,8 @@ class RobotEnvironmentManager(QObject):
     shutdown_complete = Signal()
 
     MOVEIT_DIR = (
-        Path.home() / "openarmx_ws" / "openarmx_ros2"
-        / "openarmx_bimanual_moveit_config"
+        Path.home() / "aubo_ws" / "aubo_ros2"
+        / "aubo_bimanual_moveit_config"
     )
     SCRIPTS = {
         "REAL": "run_bimanual_moveit_with_can2.0.sh",
@@ -149,7 +149,7 @@ class RobotEnvironmentManager(QObject):
 
         command = (
             "source /opt/ros/humble/setup.bash && "
-            "source ~/openarmx_ws/install/setup.bash && "
+            "source ~/aubo_ws/install/setup.bash && "
             "export OPENARMX_EMBEDDED_RVIZ=1 && "
             f"cd {str(self.MOVEIT_DIR)!r} && exec bash {str(script)!r}"
         )
@@ -277,7 +277,7 @@ class RobotEnvironmentManager(QObject):
 
         command = (
             "source /opt/ros/humble/setup.bash && "
-            "source ~/openarmx_ws/install/setup.bash && "
+            "source ~/aubo_ws/install/setup.bash && "
             "ros2 node list"
         )
         try:
