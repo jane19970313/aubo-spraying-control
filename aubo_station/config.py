@@ -13,6 +13,7 @@ LOG_FILENAMES = {
     "robot2_home": "robot2_home.log",
     "robot3_home": "robot3_home.log",
     "real": "real.log",
+    "aubo_viewer": "aubo_viewer.log",
     "simulation": "simulation.log",
     "robot1_fk_solver": "robot1_fk_solver.log",
     "robot2_fk_solver": "robot2_fk_solver.log",
