@@ -110,13 +110,16 @@ class RvizRenderPanelWidget(QWidget):
     @staticmethod
     def _descendant_pids(root_pid):
         """Return the launch process and all current descendants."""
-        result = subprocess.run(
-            ["ps", "-eo", "pid=,ppid="],
-            capture_output=True,
-            text=True,
-            timeout=1.0,
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                ["ps", "-eo", "pid=,ppid="],
+                capture_output=True,
+                text=True,
+                timeout=1.0,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return {int(root_pid)}
         if result.returncode != 0:
             return {int(root_pid)}
 
@@ -144,7 +147,7 @@ class RvizRenderPanelWidget(QWidget):
     def _find_rviz_window(self):
         descendants = self._descendant_pids(self._launch_pid)
         result = self._run_x11_command(
-            ["xdotool", "search", "--onlyvisible", "--name", "rviz"]
+            ["xdotool", "search", "--onlyvisible", "--name", "[Rr][Vv][Ii][Zz]"]
         )
         if result is None or result.returncode != 0:
             return None
