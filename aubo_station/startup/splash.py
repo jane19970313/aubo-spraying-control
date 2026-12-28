@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from .startup_manager import StartupManager
-from ..config import AUBO_REAL_ROBOT_NUMBER
+from ..config import ACTIVE_ROBOTS
 
 
 class _SplashArtwork(QLabel):
@@ -125,7 +125,7 @@ class StartupSplash(QDialog):
         root.addLayout(flow_row)
 
         self.progress = QProgressBar()
-        self.progress.setRange(0, 3)
+        self.progress.setRange(0, 2 + len(ACTIVE_ROBOTS))
         self.progress.setValue(0)
         self.progress.setTextVisible(False)
         root.addWidget(self.progress)
@@ -155,8 +155,10 @@ class StartupSplash(QDialog):
         for key, label in (("cleanup", "SYSTEM CLEANUP"), ("adapter", "ARCS / ETHERCAT"),
                            ("robot1", "ROBOT 1"), ("robot2", "ROBOT 2"), ("robot3", "ROBOT 3")):
             state = self.rows[key]
-            selected = key == f"robot{AUBO_REAL_ROBOT_NUMBER}"
-            state.setText("WAITING" if key in ("cleanup", "adapter") or selected else "NOT SELECTED")
+            selected = key in ("cleanup", "adapter") or (
+                key.startswith("robot") and int(key[5:]) in ACTIVE_ROBOTS
+            )
+            state.setText("WAITING" if selected else "NOT ACTIVE")
             state.setStyleSheet("color:#8FA8B5;")
             state.parentWidget().setStyleSheet(
                 "QFrame#FlowNode { background:#0C202A; border:1px solid #284754; border-radius:5px; }"
@@ -190,7 +192,7 @@ class StartupSplash(QDialog):
         self._success = success
         if success:
             self.message.setText(message or "ARCS ROBOT READY")
-            self.progress.setValue(3)
+            self.progress.setValue(2 + len(ACTIVE_ROBOTS))
             QTimer.singleShot(500, self.accept)
         else:
             for state in self.rows.values():
