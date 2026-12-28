@@ -1,7 +1,6 @@
 """Publish measured ARCS joint positions to the shared ROS 2 joint_states topic."""
 
 import threading
-import time
 
 from PySide6.QtCore import QThread, Signal
 
@@ -32,6 +31,10 @@ class AuboJointStateBridge(QThread):
 
     def stop(self):
         self._stop_event.set()
+
+    def shutdown(self):
+        self.stop()
+        self.wait(5000)
 
     def run(self):
         import rclpy
