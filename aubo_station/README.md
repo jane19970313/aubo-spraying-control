@@ -57,8 +57,9 @@ services as needed.
 ### Robot activation and installation
 
 `ACTIVE_ROBOTS` is the authoritative list of robots included in the cell and
-scheduled by the HMI. The multi-robot description launch reads this setting
-together with `ROBOT_BASE_POSES`.
+scheduled by the HMI. The multi-robot launch reads this setting together with
+`ROBOT_BASE_POSES`, `ROBOT_MODELS`, `ROBOT_ROOT_LINKS`, and
+`ROBOT_TOOL_PARENT_LINKS`.
 
 Each `ROBOT_BASE_POSES` entry contains a world-frame position in metres and
 roll/pitch/yaw angles in degrees. `ROBOT_MODELS` selects the source URDF for
@@ -76,7 +77,8 @@ restart that viewer; HMI shutdown owns its cleanup.
 
 The RViz widget handles native X11 window embedding and resizing. The native
 Qt/RViz RenderPanel host is built by the separate `aubo_description` ROS
-package and is launched by the robot-description launch file.
+package and is launched once by the cell launch. It creates one RobotModel
+display per active robot, plus the world-origin Axes and TF frame displays.
 
 ### Operation readiness
 
