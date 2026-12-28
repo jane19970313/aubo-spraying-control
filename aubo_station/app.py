@@ -121,7 +121,7 @@ def main():
         lambda message: print("AUBO ARCS STATE ERROR: " + message, file=sys.stderr, flush=True)
     )
     aubo_joint_bridge.start()
-    app.aboutToQuit.connect(aubo_joint_bridge.stop)
+    app.aboutToQuit.connect(aubo_joint_bridge.shutdown)
 
     # Keep the visualization ROS context isolated from the Qt and robot-status threads.
     visualization = TrajectoryVisualizationManager(window)
