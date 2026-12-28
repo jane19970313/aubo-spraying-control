@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="aubo_cell">
+  <xacro:arg name="robot1_enabled" default="true"/>
+  <xacro:arg name="robot2_enabled" default="true"/>
+  <xacro:arg name="robot3_enabled" default="true"/>
+
+  <xacro:arg name="robot1_x" default="0.9400"/>
+  <xacro:arg name="robot1_y" default="0.6550"/>
+  <xacro:arg name="robot1_z" default="0.8000"/>
+  <xacro:arg name="robot1_roll" default="0.0"/>
+  <xacro:arg name="robot1_pitch" default="0.0"/>
+  <xacro:arg name="robot1_yaw" default="3.141592653589793"/>
+
+  <xacro:arg name="robot2_x" default="0.3945"/>
+  <xacro:arg name="robot2_y" default="-0.5000"/>
+  <xacro:arg name="robot2_z" default="0.5000"/>
+  <xacro:arg name="robot2_roll" default="0.0"/>
+  <xacro:arg name="robot2_pitch" default="0.0"/>
+  <xacro:arg name="robot2_yaw" default="1.047197551196598"/>
+
+  <xacro:arg name="robot3_x" default="1.7000"/>
+  <xacro:arg name="robot3_y" default="-0.4500"/>
+  <xacro:arg name="robot3_z" default="0.8000"/>
+  <xacro:arg name="robot3_roll" default="0.0"/>
+  <xacro:arg name="robot3_pitch" default="0.0"/>
+  <xacro:arg name="robot3_yaw" default="1.570796326794897"/>
+
+  <xacro:include filename="$(find aubo_description)/urdf/xacro/inc/aubo_cell_macro.xacro"/>
+  <link name="world"/>
+
+  <xacro:if value="$(arg robot1_enabled)">
+    <xacro:aubo_cell_robot prefix="robot1_" x="$(arg robot1_x)" y="$(arg robot1_y)" z="$(arg robot1_z)"
+      roll="$(arg robot1_roll)" pitch="$(arg robot1_pitch)" yaw="$(arg robot1_yaw)"/>
+  </xacro:if>
+  <xacro:if value="$(arg robot2_enabled)">
+    <xacro:aubo_cell_robot prefix="robot2_" x="$(arg robot2_x)" y="$(arg robot2_y)" z="$(arg robot2_z)"
+      roll="$(arg robot2_roll)" pitch="$(arg robot2_pitch)" yaw="$(arg robot2_yaw)"/>
+  </xacro:if>
+  <xacro:if value="$(arg robot3_enabled)">
+    <xacro:aubo_cell_robot prefix="robot3_" x="$(arg robot3_x)" y="$(arg robot3_y)" z="$(arg robot3_z)"
+      roll="$(arg robot3_roll)" pitch="$(arg robot3_pitch)" yaw="$(arg robot3_yaw)"/>
+  </xacro:if>
+</robot>
