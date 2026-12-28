@@ -12,7 +12,6 @@ from .window import OperatorHMI
 from .config import ACTIVE_ROBOTS, USE_FAKE_MEGAPOSE
 from .services.log_manager import start_timestamped_reader
 from .services.robot_environment_manager import RobotEnvironmentManager
-from .services.robot_status_monitor import RobotStatusMonitor
 from .widgets.rviz_embed import RvizRenderPanelWidget
 from .widgets.megapose_camera_embed import MegaPoseCameraWidget
 from .services.trajectory_visualization import TrajectoryVisualizationManager
@@ -110,6 +109,7 @@ def main():
     # Feed measured ARCS joint positions to the shared robot_state_publisher.
     # This bridge is read-only and reconnects automatically if ARCS drops.
     aubo_joint_bridge = AuboJointStateBridge(window)
+    aubo_joint_bridge.robot_status_changed.connect(window.set_robot_status)
     aubo_joint_bridge.connection_changed.connect(
         lambda connected, message: print(
             ("AUBO ARCS CONNECTED: " if connected else "AUBO ARCS DISCONNECTED: ")
@@ -252,13 +252,6 @@ def main():
     window.set_environment_widget(rviz_widget)
     environment = RobotEnvironmentManager(rviz_widget, window)
     environment.state_changed.connect(window.set_environment_state)
-    status_monitor = RobotStatusMonitor(window)
-    status_monitor.status_changed.connect(window.set_robot_status)
-    window.page_selected.connect(status_monitor.set_requested_mode)
-    environment.state_changed.connect(status_monitor.set_environment_state)
-    status_monitor.set_requested_mode(window.active_page)
-    status_monitor.start()
-    app.aboutToQuit.connect(status_monitor.stop)
     # REAL and SIMULATION share one persistent AUBO description viewer.
     # Changing the HMI mode must not stop or relaunch RViz.
     window.page_selected.connect(
