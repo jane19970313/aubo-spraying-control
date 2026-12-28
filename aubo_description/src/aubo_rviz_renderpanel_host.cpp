@@ -138,10 +138,10 @@ public:
           source->setValue("Topic");
         }
         if (auto * topic = robot->subProp("Description Topic")) {
-          topic->setValue("/robot" + robot_id + "/robot_description");
+          topic->setValue(QString::fromStdString("/robot" + robot_id + "/robot_description"));
         }
         if (auto * tf_prefix = robot->subProp("TF Prefix")) {
-          tf_prefix->setValue(prefix);
+          tf_prefix->setValue(QString::fromStdString(prefix));
         }
       }
     } else {
