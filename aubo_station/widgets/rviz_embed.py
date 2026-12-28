@@ -146,32 +146,28 @@ class RvizRenderPanelWidget(QWidget):
                     pending.append(child)
         return descendants
 
+    WINDOW_ID_FILE = "/tmp/aubo_rviz_renderpanel_host.window_id"
+
     def _find_rviz_window(self):
+        """Read the exact X11 window ID published by the dedicated RViz host."""
         descendants = self._descendant_pids(self._launch_pid)
-        result = self._run_x11_command(
-            ["xdotool", "search", "--onlyvisible", "--name", "[Rr][Vv][Ii][Zz]"]
-        )
-        if result is None or result.returncode != 0:
+        try:
+            with open(self.WINDOW_ID_FILE, "r", encoding="ascii") as stream:
+                value = stream.read().strip()
+            window_id = int(value, 10)
+        except (OSError, ValueError):
             return None
 
-        candidates = [
-            value.strip()
-            for value in result.stdout.splitlines()
-            if value.strip()
-        ]
-        for window_id in reversed(candidates):
-            pid_result = self._run_x11_command(
-                ["xdotool", "getwindowpid", window_id]
-            )
-            if pid_result is None or pid_result.returncode != 0:
-                continue
-            try:
-                window_pid = int(pid_result.stdout.strip())
-            except ValueError:
-                continue
-            if window_pid in descendants:
-                return int(window_id, 10) if window_id.isdigit() else int(window_id, 0)
-        return None
+        pid_result = self._run_x11_command(
+            ["xdotool", "getwindowpid", str(window_id)]
+        )
+        if pid_result is None or pid_result.returncode != 0:
+            return None
+        try:
+            window_pid = int(pid_result.stdout.strip())
+        except ValueError:
+            return None
+        return window_id if window_pid in descendants else None
 
     def _window_info(self, window_id):
         result = self._run_x11_command(
