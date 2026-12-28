@@ -35,23 +35,38 @@ ROBOT_HOME_LOG_KEYS = {
     3: "robot3_home",
 }
 
+# Robots listed here are the only robots connected and displayed as physical robots.
+ACTIVE_ROBOTS = (1, 2, 3)
 
-# ARCS read-only connection used for the first physical robot integration.
-# The ARCS instance exposes its SDK RPC endpoint; ARCS handles the controller fieldbus.
-AUBO_REAL_ROBOT_NUMBER = 1
-AUBO_ARCS_HOST = "127.0.0.1"
-AUBO_ARCS_PORT = 30004
-AUBO_ARCS_USERNAME = "aubo"
-AUBO_ARCS_ROBOT_NAME = "rob1"
-# Set the ARCS login password here for the local installation.
-AUBO_ARCS_PASSWORD = "ajau"
+# Each HMI robot has an independent ARCS RPC endpoint and ARCS robot interface.
+# Use the same host for robots managed by one ARCS instance, or different hosts
+# when each controller has its own ARCS instance.
+AUBO_ARCS_SETTING = {
+    1: {
+        "host": "127.0.0.1",
+        "port": 30004,
+        "username": "aubo",
+        "password": "ajau",
+        "robot_name": "rob1",
+    },
+    2: {
+        "host": "127.0.0.1",
+        "port": 30004,
+        "username": "aubo",
+        "password": "",
+        "robot_name": "",
+    },
+    3: {
+        "host": "127.0.0.1",
+        "port": 30004,
+        "username": "aubo",
+        "password": "",
+        "robot_name": "",
+    },
+}
 
 # Keep fake joint-state publication opt-in; real mode uses measured ARCS positions.
 AUBO_USE_FAKE_JOINT_STATES = False
-
-# Robots listed here are the only robots required and scheduled by the HMI.
-# Robot 2 and 3 controller filenames are reserved for the planned scripts.
-ACTIVE_ROBOTS = (1, 2, 3)
 
 # World installation pose for each robot: ((x, y, z) in meters,
 # (roll, pitch, yaw) in degrees). These are the established cell defaults.
