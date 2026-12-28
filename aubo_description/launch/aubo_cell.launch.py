@@ -20,6 +20,7 @@ from aubo_station.config import (
     ROBOT_ROOT_LINKS,
     ROBOT_TOOL_PARENT_LINKS,
     ROBOT_TOPICS,
+    AUBO_USE_FAKE_JOINT_STATES,
 )
 
 
@@ -100,7 +101,7 @@ def _launch_setup(context, *args, **kwargs):
         )
     }
 
-    return [
+    actions = [
         SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=""),
         SetEnvironmentVariable(name="AUBO_RVIZ_ROBOT_IDS", value=",".join(str(robot) for robot in active_robots)),
         SetEnvironmentVariable(
@@ -109,13 +110,22 @@ def _launch_setup(context, *args, **kwargs):
         ),
         SetEnvironmentVariable(name="AUBO_RVIZ_TARGET_FRAME", value="world"),
         SetEnvironmentVariable(name="AUBO_RVIZ_CAMERA_DISTANCE", value="4.5"),
-        Node(
-            package="joint_state_publisher",
-            executable="joint_state_publisher",
-            name="joint_state_publisher",
-            output="log",
-            parameters=[robot_description],
-        ),
+    ]
+
+    # Fake joint states are opt-in for simulation only. Real mode receives
+    # measured, prefixed joint names from the ARCS SDK bridge.
+    if AUBO_USE_FAKE_JOINT_STATES:
+        actions.append(
+            Node(
+                package="joint_state_publisher",
+                executable="joint_state_publisher",
+                name="joint_state_publisher",
+                output="log",
+                parameters=[robot_description],
+            )
+        )
+
+    actions.extend([
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
@@ -129,7 +139,8 @@ def _launch_setup(context, *args, **kwargs):
             name="aubo_rviz_renderpanel_host",
             output="both",
         ),
-    ]
+    ])
+    return actions
 
 
 def generate_launch_description():
