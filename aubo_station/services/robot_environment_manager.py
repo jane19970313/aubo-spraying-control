@@ -38,9 +38,6 @@ class RobotEnvironmentManager(QObject):
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(300)
         self._poll_timer.timeout.connect(self._poll_environment)
-        self._rviz_restart_timer = QTimer(self)
-        self._rviz_restart_timer.setSingleShot(True)
-        self._rviz_restart_timer.timeout.connect(self._retry_embedding)
         self.rviz.embedded.connect(self._on_rviz_embedded)
         self.rviz.failed.connect(self._on_rviz_failed)
 
@@ -90,7 +87,7 @@ class RobotEnvironmentManager(QObject):
                 self.state_changed.emit(
                     "READY", f"{mode} AUBO VIEWER READY.", False, True
                 )
-            elif not self._rviz_restart_timer.isActive():
+            else:
                 self.state_changed.emit(
                     "STARTING", f"CONNECTING {mode} TO THE AUBO 3D VIEW...",
                     False, True,
@@ -213,7 +210,6 @@ class RobotEnvironmentManager(QObject):
     def _on_rviz_embedded(self):
         if self._stopping or self._mode is None:
             return
-        self._rviz_restart_timer.stop()
         self._diag(
             "AUBO_RVIZ_EMBEDDED",
             mode=self._mode,
@@ -237,14 +233,6 @@ class RobotEnvironmentManager(QObject):
             f"AUBO RVIZ EMBEDDING FAILED\n{message}",
             True, False,
         )
-
-    def _retry_embedding(self):
-        if self._stopping or self._mode is None:
-            return
-        if self._process is None or self._process.poll() is not None:
-            self.retry()
-            return
-        self.rviz.start(self._process.pid)
 
     def _begin_stop(self):
         if self._stopping:
