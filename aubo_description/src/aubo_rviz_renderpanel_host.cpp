@@ -91,6 +91,21 @@ public:
       throw std::runtime_error("Could not create RViz Grid display.");
     }
 
+    auto * world_axes = manager_->createDisplay(
+      "rviz_default_plugins/Axes", "World Coordinate Axes", true);
+    if (world_axes == nullptr) {
+      throw std::runtime_error("Could not create RViz world Axes display.");
+    }
+    if (auto * reference_frame = world_axes->subProp("Reference Frame")) {
+      reference_frame->setValue("world");
+    }
+    if (auto * length = world_axes->subProp("Length")) {
+      length->setValue(0.5);
+    }
+    if (auto * radius = world_axes->subProp("Radius")) {
+      radius->setValue(0.02);
+    }
+
     auto * tf = manager_->createDisplay(
       "rviz_default_plugins/TF", "World Coordinate Frames", true);
     if (tf == nullptr) {
