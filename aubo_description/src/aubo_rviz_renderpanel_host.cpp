@@ -150,15 +150,21 @@ public:
     const char * marker_topics_value = std::getenv("AUBO_RVIZ_MARKER_TOPICS");
     if (marker_topics_value != nullptr && marker_topics_value[0] != '\0') {
       std::stringstream marker_stream(marker_topics_value);
+      std::stringstream robot_id_stream(
+        std::getenv("AUBO_RVIZ_ROBOT_IDS") != nullptr ?
+        std::getenv("AUBO_RVIZ_ROBOT_IDS") : "");
       std::string marker_topic;
-      std::size_t marker_index = 1;
+      std::string robot_id;
       while (std::getline(marker_stream, marker_topic, ',')) {
         if (marker_topic.empty()) {
           continue;
         }
+        if (!std::getline(robot_id_stream, robot_id, ',')) {
+          robot_id = std::to_string(1);
+        }
         auto * markers = manager_->createDisplay(
           "rviz_default_plugins/MarkerArray",
-          QString::fromStdString("Robot " + std::to_string(marker_index) + " Product and Trajectory"),
+          QString::fromStdString("Robot " + robot_id + " Product and Trajectory"),
           true);
         if (markers == nullptr) {
           throw std::runtime_error("Could not create an RViz MarkerArray display.");
@@ -166,7 +172,6 @@ public:
         if (auto * topic = markers->subProp("Marker Topic")) {
           topic->setValue(QString::fromStdString(marker_topic));
         }
-        ++marker_index;
       }
     }
 
