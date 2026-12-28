@@ -44,11 +44,6 @@ class RvizRenderPanelWidget(QWidget):
         self._poll_timer.setInterval(400)
         self._poll_timer.timeout.connect(self._try_embed)
 
-        # Keep the foreign X11 child matched to the live HMI viewport geometry.
-        self._geometry_timer = QTimer(self)
-        self._geometry_timer.setInterval(500)
-        self._geometry_timer.timeout.connect(self._sync_embedded_geometry)
-
     @property
     def is_running(self):
         return self._poll_timer.isActive() or self._window_id is not None
@@ -196,14 +191,12 @@ class RvizRenderPanelWidget(QWidget):
         }
 
     def _fit_window(self):
+        """Match the embedded host window to this widget, as in operator_station."""
         if self._window_id is None:
             return
         scale = max(1.0, float(self.devicePixelRatioF()))
         width = max(1, round(self.width() * scale))
         height = max(1, round(self.height() * scale))
-        info = self._window_info(self._window_id)
-        if info is not None and info["width"] == width and info["height"] == height:
-            return
         self._run_x11_command([
             "xdotool", "windowsize", hex(self._window_id),
             str(width), str(height),
@@ -212,15 +205,10 @@ class RvizRenderPanelWidget(QWidget):
             "xdotool", "windowmove", hex(self._window_id), "0", "0",
         ])
 
-    def _sync_embedded_geometry(self):
-        if self._verified_embedded and self._window_id is not None:
-            self._fit_window()
-
     def _complete_embedding(self):
         self._verified_embedded = True
         self._poll_timer.stop()
         self._fit_window()
-        self._geometry_timer.start()
         if self._placeholder is not None:
             self._layout.removeWidget(self._placeholder)
             self._placeholder.hide()
@@ -285,13 +273,12 @@ class RvizRenderPanelWidget(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self._window_id is not None and self._verified_embedded:
-            QTimer.singleShot(0, self._sync_embedded_geometry)
+        if self._window_id is not None:
+            self._fit_window()
 
     def stop_async(self):
         """Detach the foreign window without stopping its owning launch process."""
         self._poll_timer.stop()
-        self._geometry_timer.stop()
         self._detach_window()
 
     def stop(self):
