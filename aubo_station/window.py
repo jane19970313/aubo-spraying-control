@@ -649,6 +649,9 @@ class OperatorHMI(QMainWindow):
         }.get(normalized_status, "LampHousing")
         lamp.setObjectName(object_name)
         housing.setObjectName(housing_name)
+        status_message = str(message or normalized_status).strip()
+        lamp.setToolTip(status_message)
+        housing.setToolTip(status_message)
         for widget in (lamp, housing):
             widget.style().unpolish(widget)
             widget.style().polish(widget)
