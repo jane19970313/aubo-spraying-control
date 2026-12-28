@@ -75,11 +75,15 @@ source install/setup.bash
 ros2 launch aubo_description aubo_cell.launch.py
 ```
 
-The cell launch reads `ACTIVE_ROBOTS` and `ROBOT_BASE_POSES` from
-`aubo_station/config.py`. Only the listed robots are generated in the shared
-`world` frame. Each robot has unique link and joint names, and each model
-includes the same electrostatic spray-nozzle geometry and
-`spray_nozzle_tcp` frame.
+The cell launch reads `ACTIVE_ROBOTS`, `ROBOT_BASE_POSES`, and each robot's
+model/root/tool-link settings from `aubo_station/config.py`. It starts one
+namespaced robot-description and joint-state pipeline per active robot. Each
+pipeline loads its selected source URDF through the generic `aubo_cell_macro`
+and receives a unique TF frame prefix and a world installation transform.
+The RViz host displays all active robot models together, along with the world
+Grid and TF coordinate axes. The common wrapper adds the electrostatic
+spray-nozzle geometry and `spray_nozzle_tcp` frame without copying the robot's
+link and joint geometry into the cell macro.
 
 Installation poses are expressed as `((x, y, z), (roll, pitch, yaw))`, with
 position in metres and orientation in degrees:
@@ -96,8 +100,11 @@ For example, to visualize Robots 1 and 3 only, edit the configuration:
 ACTIVE_ROBOTS = (1, 3)
 ```
 
-To reposition a robot, change its entry in `ROBOT_BASE_POSES`. The cell launch
-converts the configured angles from degrees to radians for the URDF transform.
+To reposition a robot, change its entry in `ROBOT_BASE_POSES`. To select a
+different model, change `ROBOT_MODELS`; set `ROBOT_ROOT_LINKS` and
+`ROBOT_TOOL_PARENT_LINKS` to the root and tool-mount link names used by that
+model's URDF. The cell launch converts installation angles from degrees to
+radians.
 
 ## Run the Operator Station
 
