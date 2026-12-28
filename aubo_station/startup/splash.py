@@ -200,7 +200,7 @@ class StartupSplash(QDialog):
                     state.parentWidget().setStyleSheet(
                         "QFrame#FlowNode { background:#351D25; border:1px solid #D84C62; border-radius:5px; }"
                     )
-            self.message.setText("ARCS CONNECTION FAILED — CHECK DETAILS AND RETRY")
+            self.message.setText(f"CONNECTION FAILED: {message}  |  RETRY")
             self.retry_button.show()
             self.exit_button.show()
 
