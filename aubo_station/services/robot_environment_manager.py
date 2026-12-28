@@ -1,4 +1,4 @@
-"""Manage one persistent AUBO description viewer for both HMI modes."""
+"""Manage one persistent AUBO cell viewer for both HMI modes."""
 
 import os
 import signal
@@ -17,7 +17,7 @@ class _ReaderManagedLog:
 
 
 class RobotEnvironmentManager(QObject):
-    """Start the AUBO viewer once and keep it alive across REAL/SIMULATION."""
+    """Start the AUBO cell viewer once and keep it alive across REAL/SIMULATION."""
 
     state_changed = Signal(str, str, bool, bool)
     shutdown_progress = Signal(str)
@@ -69,7 +69,7 @@ class RobotEnvironmentManager(QObject):
             return False
 
     def activate(self, mode):
-        """Select the HMI mode without restarting the shared AUBO viewer."""
+        """Select the HMI mode without restarting the shared AUBO cell viewer."""
         mode = str(mode).upper()
         if mode not in ("REAL", "SIMULATION"):
             return
@@ -150,7 +150,7 @@ class RobotEnvironmentManager(QObject):
             f"export AUBO_RVIZ_WINDOW_ID_FILE={window_id_file} && "
             f"export AUBO_RVIZ_WIDTH={max(1, round(self.rviz.width() * self.rviz.devicePixelRatioF()))} && "
             f"export AUBO_RVIZ_HEIGHT={max(1, round(self.rviz.height() * self.rviz.devicePixelRatioF()))} && "
-            "exec ros2 launch aubo_description aubo_viewer.launch.py"
+            "exec ros2 launch aubo_description aubo_cell.launch.py"
         )
         log_file_path = daily_log_path("aubo_viewer")
         try:
@@ -170,7 +170,7 @@ class RobotEnvironmentManager(QObject):
             self._process = None
             self._diag("LAUNCH_FAILED", mode=mode, error=str(exc))
             self.state_changed.emit(
-                "FAILED", f"Could not start AUBO viewer: {exc}", True, False
+                "FAILED", f"Could not start AUBO cell viewer: {exc}", True, False
             )
             return
 
@@ -178,10 +178,10 @@ class RobotEnvironmentManager(QObject):
         self._last_mode = mode
         self._stopping = False
         self._diag(
-            "AUBO_VIEWER_LAUNCHED",
+            "AUBO_CELL_VIEWER_LAUNCHED",
             mode=mode,
             pid=self._process.pid,
-            command="ros2 launch aubo_description aubo_viewer.launch.py",
+            command="ros2 launch aubo_description aubo_cell.launch.py",
             log=str(log_file_path),
         )
         self.state_changed.emit(
@@ -211,7 +211,7 @@ class RobotEnvironmentManager(QObject):
             )
             self.state_changed.emit(
                 "FAILED",
-                f"AUBO viewer exited (code {returncode}). Check {log_file_path}.",
+                f"AUBO cell viewer exited (code {returncode}). Check {log_file_path}.",
                 True, False,
             )
             self._begin_stop()
