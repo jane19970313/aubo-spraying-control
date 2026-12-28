@@ -1,52 +1,91 @@
 # AUBO Operator Station
 
-The AUBO Operator Station reuses the existing Operator HMI layout and starts one
-shared AUBO description viewer for both REAL and SIMULATION pages.
+The Operator Station is the Qt-based HMI for the AUBO painting cell. It
+combines the operator workspace, product administration, analysis views,
+robot-environment visualization, startup workflow, and supporting services.
 
-## Build the AUBO viewer
+The application entry point is `main.py`. It runs the startup splash and then
+hands control to `app.py`, which creates the HMI and connects its services,
+widgets, and page signals.
 
-The AUBO description package also builds the dedicated Qt5/RViz RenderPanel
-host used for native X11 embedding. Rebuild it after pulling changes:
+## Directory and file guide
 
-```bash
-cd ~/aubo_ws
-source /opt/ros/humble/setup.bash
-colcon build --packages-select aubo_description --symlink-install
-source install/setup.bash
+```text
+aubo_station/
+├── README.md
+├── __init__.py
+├── main.py
+├── app.py
+├── window.py
+├── config.py
+├── run_operator_hmi.sh
+├── assets/
+├── pages/
+├── services/
+├── startup/
+├── tests/
+└── widgets/
 ```
 
-## Launch
+### Main application files
 
-From the workspace:
+| File | Responsibility |
+|---|---|
+| `main.py` | Application entry point; displays the startup splash before opening the HMI. |
+| `app.py` | Creates the Qt application, constructs service objects, and connects signals between the HMI and services. |
+| `window.py` | Defines the main Operator Station window, page navigation, operation controls, status displays, and shutdown flow. |
+| `config.py` | Central configuration for active robots, installation poses, log names, trajectory scripts, product input, and other cell settings. |
+| `run_operator_hmi.sh` | Shell entry point that sources ROS 2 and the workspace environment before starting the Python application. |
 
-```bash
-cd ~/aubo_ws/aubo_station
-bash run_operator_hmi.sh
-```
+### Subdirectories
 
-## AUBO RViz viewer
+| Directory | Responsibility |
+|---|---|
+| `pages/` | Full-page HMI views. Includes the administration page and the production/engineering analysis dashboard. |
+| `widgets/` | Reusable interface components: RViz embedding, MegaPose camera view, product selection and administration dialogs, and pose-status overlays. |
+| `services/` | Application logic separated from the UI: robot environment lifecycle, robot status monitoring, painting orchestration, trajectory handling and visualization, product catalog, MegaPose pose reception, and log management. |
+| `startup/` | Startup sequence and recovery components, including the splash screen, startup manager, cleanup worker, and hardware worker. |
+| `assets/` | Static application artwork, including the startup splash image. |
+| `tests/` | Tests and development utilities for validating Operator Station components. |
 
-The HMI starts the viewer with:
+Runtime logs are written under `aubo_station/logs/` according to the names
+defined in `config.py`. The log directory is created/used by the logging
+services as needed.
 
-```bash
-ros2 launch aubo_description aubo_viewer.launch.py
-```
+## Configuration relationships
 
-The launch starts the AUBO description publishers and the dedicated
-`aubo_rviz_renderpanel_host`. The host writes its exact X11 window ID to
-`/tmp/aubo_rviz_renderpanel_host.window_id`; the HMI embeds that window in the
-right-hand 3D view. It no longer guesses the RViz window from its title.
-Joint State Publisher runs without a separate GUI window by default.
+### Robot activation and installation
 
-Switching between REAL and SIMULATION keeps this same viewer running; it is
-stopped when the HMI exits.
+`ACTIVE_ROBOTS` is the authoritative list of robots included in the cell and
+scheduled by the HMI. The multi-robot description launch reads this setting
+together with `ROBOT_BASE_POSES`.
 
-RViz embedding requires an X11 desktop session and the `xdotool` and
-`xwininfo` utilities.
+Each `ROBOT_BASE_POSES` entry contains a world-frame position in metres and
+roll/pitch/yaw angles in degrees. The same settings determine which robot
+models appear in the cell visualization and where their bases are mounted.
 
-## Robot-control status
+### HMI and visualization lifecycle
 
-The AUBO description viewer is a visualization-only launch. Its successful
-startup does not mean that an AUBO controller or motion backend is connected.
-The HMI therefore keeps painting START disabled until the AUBO motion-control
-backend is integrated and reports ready.
+`app.py` creates the `RvizRenderPanelWidget` and
+`RobotEnvironmentManager`. The manager starts one shared multi-robot cell
+viewer for the REAL and SIMULATION modes. Page switching does not terminate or
+restart that viewer; HMI shutdown owns its cleanup.
+
+The RViz widget handles native X11 window embedding and resizing. The native
+Qt/RViz RenderPanel host is built by the separate `aubo_description` ROS
+package and is launched by the robot-description launch file.
+
+### Operation readiness
+
+The visualization layer and robot-motion layer are separate. A successful
+RViz launch only confirms that the robot models can be displayed. It does not
+mean that a physical controller or motion backend is connected. The HMI keeps
+painting START disabled until the motion backend is integrated and reports
+ready.
+
+## Related documentation
+
+Build instructions, single-robot and multi-robot viewer commands, and the
+Operator Station launch command are maintained in the repository's top-level
+[`README.md`](../README.md). This file intentionally focuses on the internal
+structure and responsibilities of `aubo_station`.
