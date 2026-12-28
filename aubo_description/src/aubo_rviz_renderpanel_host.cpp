@@ -116,7 +116,7 @@ public:
       const char * target_frame_value = std::getenv("AUBO_RVIZ_TARGET_FRAME");
       if (auto * target_frame = view->subProp("Target Frame")) {
         target_frame->setValue(
-          target_frame_value != nullptr && target_frame_value[0] != '\\0' ?
+          target_frame_value != nullptr && target_frame_value[0] != '\0' ?
           target_frame_value : "base_link");
       }
       const char * camera_distance_value =
