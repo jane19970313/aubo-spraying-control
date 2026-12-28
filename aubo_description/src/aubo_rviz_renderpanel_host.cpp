@@ -169,9 +169,13 @@ public:
         if (markers == nullptr) {
           throw std::runtime_error("Could not create an RViz MarkerArray display.");
         }
-        if (auto * topic = markers->subProp("Marker Topic")) {
-          topic->setValue(QString::fromStdString(marker_topic));
-        }
+        // Use the RViz display API so the topic-change callback creates
+        // the MarkerArray subscription for this topic.
+        markers->setTopic(
+          QString::fromStdString(marker_topic),
+          "visualization_msgs/msg/MarkerArray");
+        markers->setEnabled(false);
+        markers->setEnabled(true);
       }
     }
 
