@@ -1,23 +1,29 @@
-"""Shared read-only connection helpers for the AUBO ARCS RPC endpoint."""
+"""Shared read-only connection helpers for AUBO ARCS RPC endpoints."""
 
 import math
 
-from ..config import (
-    AUBO_ARCS_HOST,
-    AUBO_ARCS_PORT,
-    AUBO_ARCS_USERNAME,
-    AUBO_ARCS_ROBOT_NAME,
-    AUBO_ARCS_PASSWORD,
-)
 
+def connect_arcs(setting):
+    """Connect and authenticate to one configured ARCS robot."""
+    host = str(setting.get("host", "")).strip()
+    port = int(setting.get("port", 0))
+    username = str(setting.get("username", "")).strip()
+    password = str(setting.get("password", ""))
+    robot_name = str(setting.get("robot_name", "")).strip()
 
-def connect_arcs():
-    """Connect and authenticate to ARCS; return (rpc, robot, robot_state)."""
-    password = AUBO_ARCS_PASSWORD
-    if not password:
+    missing = [
+        key for key, value in (
+            ("host", host),
+            ("port", port),
+            ("username", username),
+            ("password", password),
+            ("robot_name", robot_name),
+        )
+        if not value
+    ]
+    if missing:
         raise RuntimeError(
-            "AUBO_ARCS_PASSWORD is empty. Set the ARCS login password "
-            "in aubo_station/config.py."
+            "ARCS settings are incomplete: " + ", ".join(missing)
         )
 
     try:
@@ -32,22 +38,19 @@ def connect_arcs():
         if hasattr(rpc, "setRequestTimeout"):
             rpc.setRequestTimeout(3000)
 
-        result = rpc.connect(AUBO_ARCS_HOST, int(AUBO_ARCS_PORT))
+        result = rpc.connect(host, port)
         if result not in (None, 0):
             raise RuntimeError(f"ARCS RPC connect returned error code: {result}")
 
-        rpc.login(AUBO_ARCS_USERNAME, password)
+        rpc.login(username, password)
         robot_names = list(rpc.getRobotNames())
-        if not robot_names:
-            raise RuntimeError("ARCS returned an empty robot list.")
-
-        if AUBO_ARCS_ROBOT_NAME not in robot_names:
+        if robot_name not in robot_names:
             raise RuntimeError(
-                f"ARCS robot '{AUBO_ARCS_ROBOT_NAME}' not found. "
+                f"ARCS robot '{robot_name}' not found at {host}:{port}. "
                 f"Available robots: {', '.join(robot_names)}"
             )
 
-        robot = rpc.getRobotInterface(AUBO_ARCS_ROBOT_NAME)
+        robot = rpc.getRobotInterface(robot_name)
         state = robot.getRobotState()
         read_joint_state(state)
         return rpc, robot, state
