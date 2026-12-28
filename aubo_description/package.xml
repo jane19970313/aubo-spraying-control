@@ -18,7 +18,7 @@
   <depend condition="$ROS_VERSION == 2">rviz_rendering</depend>
   <depend condition="$ROS_VERSION == 2">rviz_default_plugins</depend>
   <export>
-    <rviz plugin="\${prefix}/plugin_description.xml"/>
+    <rviz plugin="${prefix}/plugin_description.xml"/>
     <build_type condition="$ROS_VERSION == 1">catkin</build_type>
     <build_type condition="$ROS_VERSION == 2">ament_cmake</build_type>
   </export>
