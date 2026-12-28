@@ -23,6 +23,7 @@ class AuboJointStateBridge(QThread):
     """Read-only bridge with independent reconnect handling for each robot."""
 
     connection_changed = Signal(bool, str)
+    robot_status_changed = Signal(int, str, str)
     error_occurred = Signal(str)
 
     def __init__(self, parent=None, poll_interval_s=0.1):
@@ -36,6 +37,35 @@ class AuboJointStateBridge(QThread):
     def shutdown(self):
         self.stop()
         self.wait(5000)
+
+    @staticmethod
+    def _read_robot_health(state):
+        """Return the ARCS safety condition without issuing any control command."""
+        safety_value = state.getSafetyModeType()
+        safety_mode = getattr(safety_value, "name", str(safety_value).rsplit(".", 1)[-1])
+        robot_mode_value = state.getRobotModeType()
+        robot_mode = getattr(
+            robot_mode_value, "name", str(robot_mode_value).rsplit(".", 1)[-1]
+        )
+        powered = bool(state.isPowerOn())
+        collision = bool(state.isCollisionOccurred())
+        within_limits = bool(state.isWithinSafetyLimits())
+
+        details = (
+            f"Safety: {safety_mode}; Mode: {robot_mode}; "
+            f"Power: {'ON' if powered else 'OFF'}"
+        )
+        if safety_mode.strip().lower() != "normal" or collision or not within_limits:
+            reasons = []
+            if safety_mode.strip().lower() != "normal":
+                reasons.append(f"safety mode {safety_mode}")
+            if collision:
+                reasons.append("collision detected")
+            if not within_limits:
+                reasons.append("outside safety limits")
+            return "red", "SAFETY ALERT", details + "; " + ", ".join(reasons)
+
+        return "green", "NORMAL", details
 
     @staticmethod
     def _disconnect(entry):
@@ -107,6 +137,9 @@ class AuboJointStateBridge(QThread):
                                 False,
                                 f"Robot {robot_number}: ARCS connection failed: {exc}",
                             )
+                            self.robot_status_changed.emit(
+                                robot_number, "unknown", "ARCS DISCONNECTED"
+                            )
                             self.error_occurred.emit(
                                 f"Robot {robot_number}: {type(exc).__name__}: {exc}"
                             )
@@ -117,11 +150,18 @@ class AuboJointStateBridge(QThread):
                         positions, speeds = read_joint_state(state)
                         entry["positions"] = positions
                         entry["speeds"] = speeds
+                        color, label, details = self._read_robot_health(state)
+                        self.robot_status_changed.emit(
+                            robot_number, color, f"{label} | {details}"
+                        )
                     except Exception as exc:
                         self._disconnect(entry)
                         self.connection_changed.emit(
                             False,
                             f"Robot {robot_number}: ARCS state read lost; reconnecting.",
+                        )
+                        self.robot_status_changed.emit(
+                            robot_number, "unknown", "ARCS STATE UNAVAILABLE"
                         )
                         self.error_occurred.emit(
                             f"Robot {robot_number}: {type(exc).__name__}: {exc}"
