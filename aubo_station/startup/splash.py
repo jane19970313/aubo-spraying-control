@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from .startup_manager import StartupManager
+from ..config import AUBO_REAL_ROBOT_NUMBER
 
 
 class _SplashArtwork(QLabel):
@@ -94,7 +95,7 @@ class StartupSplash(QDialog):
         flow_row.setSpacing(5)
         for index, (key, label) in enumerate((
             ("cleanup", "SYSTEM CLEANUP"),
-            ("adapter", "ETHERCAT"),
+            ("adapter", "ARCS / ETHERCAT"),
             ("robot1", "ROBOT 1"),
             ("robot2", "ROBOT 2"),
             ("robot3", "ROBOT 3"),
@@ -124,7 +125,7 @@ class StartupSplash(QDialog):
         root.addLayout(flow_row)
 
         self.progress = QProgressBar()
-        self.progress.setRange(0, 5)
+        self.progress.setRange(0, 3)
         self.progress.setValue(0)
         self.progress.setTextVisible(False)
         root.addWidget(self.progress)
@@ -151,11 +152,13 @@ class StartupSplash(QDialog):
     def _start_worker(self):
         self.retry_button.hide()
         self.exit_button.hide()
-        for key, label in (("cleanup", "SYSTEM CLEANUP"), ("adapter", "ETHERCAT"),
+        for key, label in (("cleanup", "SYSTEM CLEANUP"), ("adapter", "ARCS / ETHERCAT"),
                            ("robot1", "ROBOT 1"), ("robot2", "ROBOT 2"), ("robot3", "ROBOT 3")):
-            self.rows[key].setText("WAITING")
-            self.rows[key].setStyleSheet("color:#8FA8B5;")
-            self.rows[key].parentWidget().setStyleSheet(
+            state = self.rows[key]
+            selected = key == f"robot{AUBO_REAL_ROBOT_NUMBER}"
+            state.setText("WAITING" if key in ("cleanup", "adapter") or selected else "NOT SELECTED")
+            state.setStyleSheet("color:#8FA8B5;")
+            state.parentWidget().setStyleSheet(
                 "QFrame#FlowNode { background:#0C202A; border:1px solid #284754; border-radius:5px; }"
             )
         self.progress.setValue(0)
@@ -186,8 +189,8 @@ class StartupSplash(QDialog):
     def _on_completed(self, success, message):
         self._success = success
         if success:
-            self.message.setText("ALL SYSTEMS READY")
-            self.progress.setValue(5)
+            self.message.setText(message or "ARCS ROBOT READY")
+            self.progress.setValue(3)
             QTimer.singleShot(500, self.accept)
         else:
             for state in self.rows.values():
@@ -197,7 +200,7 @@ class StartupSplash(QDialog):
                     state.parentWidget().setStyleSheet(
                         "QFrame#FlowNode { background:#351D25; border:1px solid #D84C62; border-radius:5px; }"
                     )
-            self.message.setText("INITIALIZATION FAILED — SEE TERMINAL OUTPUT")
+            self.message.setText("ARCS CONNECTION FAILED — CHECK DETAILS AND RETRY")
             self.retry_button.show()
             self.exit_button.show()
 
