@@ -1,8 +1,8 @@
-"""Direct X11 child-window embedding for the isolated Qt5 RViz host."""
+"""Embed the RViz window started by the AUBO description launch."""
 
 import os
 import re
-import signal
+import shutil
 import subprocess
 import time
 
@@ -11,13 +11,10 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 
 class RvizRenderPanelWidget(QWidget):
-    """Embed the Qt5 RViz host as a native X11 child of this Qt6 widget."""
+    """Attach the RViz2 window owned by the active AUBO launch process."""
 
     embedded = Signal()
     failed = Signal(str)
-
-    WINDOW_TITLE = "OpenArmX RViz RenderPanel Test"
-    WINDOW_ID_FILE = "/tmp/openarmx_rviz_renderpanel_host.window_id"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -28,150 +25,160 @@ class RvizRenderPanelWidget(QWidget):
             "QWidget#RvizRenderPanelWidget { background:#050A10; "
             "border:0px; padding:0px; margin:0px; }"
         )
+
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
-        self._placeholder = QLabel(
-            "3D VIEW WILL APPEAR WHEN THE ROBOT ENVIRONMENT IS READY."
-        )
-        self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._placeholder.setWordWrap(True)
-        self._placeholder.setStyleSheet(
-            "background:#050A10; color:#00AFC8; "
-            "border:1px solid #173A48; font-weight:600;"
-        )
-        self._layout.addWidget(self._placeholder)
+        self._placeholder = None
+        self._show_placeholder()
 
-        self._process = None
-        self._log_file = None
+        self._launch_pid = None
         self._window_id = None
         self._viewport_window_id = None
-        self._verified_embedded = False
         self._reparent_succeeded = False
         self._map_succeeded = False
-        self._embed_attempts = 0
-        self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(250)
-        self._poll_timer.timeout.connect(self._try_embed)
+        self._verified_embedded = False
         self._deadline = 0.0
-
-    @staticmethod
-    def _process_group_exists(pgid):
-        if pgid is None or int(pgid) <= 1:
-            return False
-        try:
-            os.killpg(int(pgid), 0)
-            return True
-        except ProcessLookupError:
-            return False
-        except PermissionError:
-            return True
-        except OSError:
-            return False
+        self._poll_timer = QTimer(self)
+        self._poll_timer.setInterval(400)
+        self._poll_timer.timeout.connect(self._try_embed)
 
     @property
     def is_running(self):
-        if self._process is None:
-            return False
-        return (
-            self._process.poll() is None
-            or self._process_group_exists(self._process.pid)
-        )
+        return self._poll_timer.isActive() or self._window_id is not None
 
     @property
     def is_embedded(self):
         return self._verified_embedded
 
-    def start(self):
-        if self.is_running:
+    def _show_placeholder(self, message=None):
+        if self._placeholder is None:
+            self._placeholder = QLabel()
+            self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._placeholder.setWordWrap(True)
+            self._placeholder.setStyleSheet(
+                "background:#050A10; color:#00AFC8; "
+                "border:1px solid #173A48; font-weight:600;"
+            )
+            self._layout.addWidget(self._placeholder)
+        self._placeholder.setText(
+            message or "AUBO RVIZ VIEW WILL APPEAR HERE."
+        )
+        self._placeholder.show()
+
+    def start(self, launch_pid=None):
+        """Begin locating the RViz window; this method never starts RViz itself."""
+        if self.is_embedded or self._poll_timer.isActive():
             return
         if os.environ.get("XDG_SESSION_TYPE", "x11").lower() != "x11":
             self.failed.emit("RViz embedding requires an X11 desktop session.")
             return
-
-        command = (
-            "source /opt/ros/humble/setup.bash && "
-            "source ~/aubo_ws/install/setup.bash && "
-            "unset GTK_PATH LD_PRELOAD LD_AUDIT && "
-            "export OPENARMX_RVIZ_WINDOW_ID_FILE=/tmp/openarmx_rviz_renderpanel_host.window_id && "
-            f"export OPENARMX_RVIZ_WIDTH={max(1, round(self.width() * self.devicePixelRatioF()))} && "
-            f"export OPENARMX_RVIZ_HEIGHT={max(1, round(self.height() * self.devicePixelRatioF()))} && "
-            "export LD_LIBRARY_PATH=\"$(printf '%s' \"$LD_LIBRARY_PATH\" "
-            "| tr ':' '\\n' | grep -v '^/snap/' | paste -sd ':' -)\" && "
-            "exec ros2 run openarmx_rviz_renderpanel_host rviz_renderpanel_host"
-        )
-        log_path = "/tmp/openarmx_rviz_renderpanel_host.log"
-        try:
-            os.unlink(self.WINDOW_ID_FILE)
-        except FileNotFoundError:
-            pass
-        try:
-            self._log_file = open(log_path, "ab", buffering=0)
-            self._process = subprocess.Popen(
-                ["/bin/bash", "-lc", command],
-                stdin=subprocess.DEVNULL,
-                stdout=self._log_file,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
+        if not shutil.which("xdotool") or not shutil.which("xwininfo"):
+            self.failed.emit(
+                "RViz embedding requires the xdotool and xwininfo utilities."
             )
-        except OSError as exc:
-            self._close_log()
-            self.failed.emit(f"Could not start the RViz RenderPanel host: {exc}")
+            return
+        if launch_pid is not None:
+            self._launch_pid = int(launch_pid)
+        if self._launch_pid is None:
+            self.failed.emit("The AUBO viewer launch process is not available.")
             return
 
-        self._viewport_window_id = int(self.winId())
         self._window_id = None
-        self._verified_embedded = False
+        self._viewport_window_id = int(self.winId())
         self._reparent_succeeded = False
         self._map_succeeded = False
-        self._embed_attempts = 0
-        self._placeholder.setText("STARTING 3D RENDERER...")
-        self._deadline = time.monotonic() + 12.0
+        self._verified_embedded = False
+        self._show_placeholder("CONNECTING TO AUBO RVIZ...")
+        self._deadline = time.monotonic() + 30.0
         self._poll_timer.start()
+        self._try_embed()
 
     @staticmethod
-    def _run_x11_command(arguments):
+    def _run_x11_command(arguments, timeout=0.8):
         try:
             return subprocess.run(
                 arguments,
                 capture_output=True,
                 text=True,
-                timeout=2.0,
+                timeout=timeout,
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
             return None
 
-    def _find_host_window(self):
-        try:
-            value = open(self.WINDOW_ID_FILE, "r", encoding="ascii").read().strip()
-            if value.isdigit():
-                return int(value)
-        except (OSError, ValueError):
-            pass
+    @staticmethod
+    def _descendant_pids(root_pid):
+        """Return the launch process and all current descendants."""
+        result = subprocess.run(
+            ["ps", "-eo", "pid=,ppid="],
+            capture_output=True,
+            text=True,
+            timeout=1.0,
+            check=False,
+        )
+        if result.returncode != 0:
+            return {int(root_pid)}
 
+        children = {}
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            if len(fields) != 2:
+                continue
+            try:
+                pid, ppid = int(fields[0]), int(fields[1])
+            except ValueError:
+                continue
+            children.setdefault(ppid, []).append(pid)
+
+        descendants = {int(root_pid)}
+        pending = [int(root_pid)]
+        while pending:
+            parent = pending.pop()
+            for child in children.get(parent, ()):
+                if child not in descendants:
+                    descendants.add(child)
+                    pending.append(child)
+        return descendants
+
+    def _find_rviz_window(self):
+        descendants = self._descendant_pids(self._launch_pid)
         result = self._run_x11_command(
-            ["xdotool", "search", "--name", self.WINDOW_TITLE]
+            ["xdotool", "search", "--onlyvisible", "--name", "rviz"]
         )
         if result is None or result.returncode != 0:
             return None
-        window_ids = [
-            value.strip() for value in result.stdout.splitlines()
-            if value.strip().isdigit()
+
+        candidates = [
+            value.strip()
+            for value in result.stdout.splitlines()
+            if value.strip()
         ]
-        return int(window_ids[-1]) if window_ids else None
+        for window_id in reversed(candidates):
+            pid_result = self._run_x11_command(
+                ["xdotool", "getwindowpid", window_id]
+            )
+            if pid_result is None or pid_result.returncode != 0:
+                continue
+            try:
+                window_pid = int(pid_result.stdout.strip())
+            except ValueError:
+                continue
+            if window_pid in descendants:
+                return int(window_id, 10) if window_id.isdigit() else int(window_id, 0)
+        return None
 
     def _window_info(self, window_id):
         result = self._run_x11_command(
-            ["xwininfo", "-tree", "-id", hex(window_id)]
+            ["xwininfo", "-id", hex(window_id)]
         )
         if result is None or result.returncode != 0:
             return None
         parent = re.search(
-            r"Parent window id:\s*(0x[0-9a-fA-F]+)", result.stdout
+            r"Parent window id:\\s*(0x[0-9a-fA-F]+)", result.stdout
         )
-        width = re.search(r"Width:\s*(\d+)", result.stdout)
-        height = re.search(r"Height:\s*(\d+)", result.stdout)
+        width = re.search(r"Width:\\s*(\\d+)", result.stdout)
+        height = re.search(r"Height:\\s*(\\d+)", result.stdout)
         mapped = "Map State: IsViewable" in result.stdout
         if parent is None or width is None or height is None:
             return None
@@ -182,7 +189,7 @@ class RvizRenderPanelWidget(QWidget):
             "mapped": mapped,
         }
 
-    def _fit_host_window(self):
+    def _fit_window(self):
         if self._window_id is None:
             return
         scale = max(1.0, float(self.devicePixelRatioF()))
@@ -208,18 +215,12 @@ class RvizRenderPanelWidget(QWidget):
         self.embedded.emit()
 
     def _try_embed(self):
-        if not self.is_running:
+        if self._verified_embedded:
             self._poll_timer.stop()
-            if self._placeholder is not None:
-                self._placeholder.setText(
-                    "3D RENDERER FAILED TO START. CHECK /tmp/openarmx_rviz_renderpanel_host.log."
-                )
-            self.failed.emit("The RViz RenderPanel host exited before embedding.")
-            self._close_log()
             return
 
         if self._window_id is None:
-            self._window_id = self._find_host_window()
+            self._window_id = self._find_rviz_window()
 
         if self._window_id is not None:
             if not self._reparent_succeeded:
@@ -232,191 +233,62 @@ class RvizRenderPanelWidget(QWidget):
                 )
                 if not self._reparent_succeeded:
                     self._window_id = None
-                    return
 
-            if self._reparent_succeeded and not self._map_succeeded:
-                result = self._run_x11_command([
-                    "xdotool", "windowmap", hex(self._window_id),
-                ])
-                self._map_succeeded = (
-                    result is not None and result.returncode == 0
-                )
+            if self._window_id is not None and self._reparent_succeeded:
+                if not self._map_succeeded:
+                    result = self._run_x11_command([
+                        "xdotool", "windowmap", hex(self._window_id),
+                    ])
+                    self._map_succeeded = (
+                        result is not None and result.returncode == 0
+                    )
 
-            if self._reparent_succeeded and self._map_succeeded:
-                self._fit_host_window()
-                info = self._window_info(self._window_id)
-                self._embed_attempts += 1
-
-                if info is None:
-                    # X11 accepted both operations; an unavailable xwininfo
-                    # query must not be treated as proof that the visible
-                    # child window failed to embed.
-                    self._complete_embedding()
-                    return
-
-                if (
-                    info["parent"] == self._viewport_window_id
-                    and info["mapped"]
-                    and info["width"] > 0
-                    and info["height"] > 0
-                ):
-                    self._complete_embedding()
-                    return
+                if self._map_succeeded:
+                    self._fit_window()
+                    info = self._window_info(self._window_id)
+                    if (
+                        info is not None
+                        and info["parent"] == self._viewport_window_id
+                        and info["mapped"]
+                        and info["width"] > 0
+                        and info["height"] > 0
+                    ):
+                        self._complete_embedding()
+                        return
 
         if time.monotonic() >= self._deadline:
             self._poll_timer.stop()
-            info = (
-                self._window_info(self._window_id)
-                if self._window_id is not None else None
+            detail = (
+                "RViz2 window belonging to the AUBO launch was not found."
+                if self._window_id is None
+                else "The RViz2 window could not be attached to the HMI view."
             )
-            if self._window_id is None:
-                detail = "RViz X11 window was not found"
-            elif info is None:
-                detail = (
-                    "RViz X11 window was found, but reparenting or mapping "
-                    "could not be confirmed"
-                )
-            else:
-                detail = (
-                    f"parent={hex(info['parent'])}, "
-                    f"expected={hex(self._viewport_window_id)}, "
-                    f"mapped={info['mapped']}, "
-                    f"size={info['width']}x{info['height']}"
-                )
-            message = (
-                "Direct X11 child embedding failed: " + detail
-            )
-            if self._placeholder is not None:
-                self._placeholder.setText(
-                    "3D RENDERER COULD NOT BE EMBEDDED. CHECK THE CONTROL STATION LOG."
-                )
-            self.failed.emit(message)
+            self._show_placeholder("AUBO RVIZ COULD NOT BE EMBEDDED.")
+            self.failed.emit(detail)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self._window_id is not None:
-            self._fit_host_window()
+        if self._window_id is not None and self._verified_embedded:
+            self._fit_window()
 
     def stop_async(self):
-        """Stop the RViz host without blocking the Control Station UI."""
+        """Detach the foreign window without stopping its owning launch process."""
         self._poll_timer.stop()
-        if getattr(self, "_async_stop_timer", None) is not None:
-            if self._async_stop_timer.isActive():
-                return
-        process = self._process
-        if process is None:
-            self._finish_async_stop()
-            return
-        process.poll()
-        if not self._process_group_exists(process.pid):
-            self._finish_async_stop()
-            return
+        self._detach_window()
 
-        self._async_stop_started = time.monotonic()
-        self._async_stop_stage = 0
-        try:
-            os.killpg(process.pid, signal.SIGINT)
-        except ProcessLookupError:
-            pass
+    def stop(self):
+        self._poll_timer.stop()
+        self._detach_window()
 
-        if getattr(self, "_async_stop_timer", None) is None:
-            self._async_stop_timer = QTimer(self)
-            self._async_stop_timer.setInterval(100)
-            self._async_stop_timer.timeout.connect(self._poll_async_stop)
-        self._async_stop_timer.start()
-
-    def _poll_async_stop(self):
-        process = self._process
-        if process is None:
-            self._async_stop_timer.stop()
-            self._finish_async_stop()
-            return
-
-        process.poll()
-        group_alive = self._process_group_exists(process.pid)
-        if not group_alive:
-            self._async_stop_timer.stop()
-            self._finish_async_stop()
-            return
-
-        elapsed = time.monotonic() - self._async_stop_started
-        if elapsed >= 2.0 and self._async_stop_stage < 1:
-            self._async_stop_stage = 1
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-
-    def _finish_async_stop(self):
-        process = self._process
-        self._process = None
-        if process is not None:
-            try:
-                process.poll()
-            except Exception:
-                pass
+    def _detach_window(self):
         if self._window_id is not None:
             self._run_x11_command([
                 "xdotool", "windowunmap", hex(self._window_id),
             ])
         self._window_id = None
         self._viewport_window_id = None
-        self._verified_embedded = False
         self._reparent_succeeded = False
         self._map_succeeded = False
-        self._embed_attempts = 0
-        try:
-            os.unlink(self.WINDOW_ID_FILE)
-        except FileNotFoundError:
-            pass
-        self._close_log()
-        if self._placeholder is None:
-            self._placeholder = QLabel(
-                "3D VIEW WILL APPEAR WHEN THE ROBOT ENVIRONMENT IS READY."
-            )
-            self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._placeholder.setStyleSheet(
-                "background:#050A10; color:#00AFC8; "
-                "border:1px solid #173A48; font-weight:600;"
-            )
-            self._layout.addWidget(self._placeholder)
-
-    def stop(self):
-        """Synchronous shutdown for final application teardown only."""
-        self._poll_timer.stop()
-        if getattr(self, "_async_stop_timer", None) is not None:
-            self._async_stop_timer.stop()
-        process = self._process
-        if process is not None:
-            pgid = process.pid
-            for sig, timeout in (
-                (signal.SIGINT, 4.0),
-                (signal.SIGTERM, 2.0),
-                (signal.SIGKILL, 1.0),
-            ):
-                if not self._process_group_exists(pgid):
-                    break
-                try:
-                    os.killpg(pgid, sig)
-                except ProcessLookupError:
-                    break
-                deadline = time.monotonic() + timeout
-                while time.monotonic() < deadline:
-                    process.poll()
-                    if not self._process_group_exists(pgid):
-                        break
-                    time.sleep(0.05)
-            process.poll()
-            if self._process_group_exists(pgid):
-                raise RuntimeError(
-                    f"RViz RenderPanel process group {pgid} is still running."
-                )
-        self._finish_async_stop()
-
-    def _close_log(self):
-        if self._log_file is not None:
-            try:
-                self._log_file.close()
-            except OSError:
-                pass
-            self._log_file = None
+        self._verified_embedded = False
+        self._launch_pid = None
+        self._show_placeholder()
