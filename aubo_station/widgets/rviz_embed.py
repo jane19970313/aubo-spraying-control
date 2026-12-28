@@ -247,13 +247,12 @@ class RvizRenderPanelWidget(QWidget):
                     )
 
                 if self._map_succeeded:
-                    if not self._fit_applied:
-                        self._fit_window()
-                        self._fit_applied = True
+                    # Match the proven operator_station behavior: keep fitting
+                    # the foreign window while embedding is being verified.
+                    self._fit_window()
                     info = self._window_info(self._window_id)
-                    if (
-                        info is not None
-                        and info["parent"] == self._viewport_window_id
+                    if info is None or (
+                        info["parent"] == self._viewport_window_id
                         and info["mapped"]
                         and info["width"] > 0
                         and info["height"] > 0
