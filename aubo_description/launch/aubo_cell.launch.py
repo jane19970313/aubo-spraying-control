@@ -34,86 +34,96 @@ def _launch_setup(context, *args, **kwargs):
             "ACTIVE_ROBOTS must contain unique robot numbers from (1, 2, 3)."
         )
 
-    actions = [
-        SetEnvironmentVariable(
-            name="AUBO_RVIZ_ROBOTS",
-            value=",".join(str(robot) for robot in active_robots),
-        ),
-        SetEnvironmentVariable(name="AUBO_RVIZ_TARGET_FRAME", value="world"),
-        SetEnvironmentVariable(name="AUBO_RVIZ_CAMERA_DISTANCE", value="4.5"),
-    ]
+    xacro_arguments = []
+    for robot in supported_robots:
+        if robot not in ROBOT_BASE_POSES:
+            raise RuntimeError(f"ROBOT_BASE_POSES has no entry for Robot {robot}.")
+        if robot not in ROBOT_MODELS:
+            raise RuntimeError(f"ROBOT_MODELS has no entry for Robot {robot}.")
+        if robot not in ROBOT_ROOT_LINKS:
+            raise RuntimeError(f"ROBOT_ROOT_LINKS has no entry for Robot {robot}.")
+        if robot not in ROBOT_TOOL_PARENT_LINKS:
+            raise RuntimeError(
+                f"ROBOT_TOOL_PARENT_LINKS has no entry for Robot {robot}."
+            )
+
+        model = ROBOT_MODELS[robot]
+        if model != "aubo_i5":
+            raise RuntimeError(
+                f"Robot {robot} model '{model}' is not supported by the "
+                "current AUBO i5 cell macro."
+            )
+
+        root_link = ROBOT_ROOT_LINKS[robot]
+        if root_link != "world":
+            raise RuntimeError(
+                f"Robot {robot} root link must be 'world' in the shared-cell Xacro; "
+                f"received '{root_link}'."
+            )
+
+        tool_parent = ROBOT_TOOL_PARENT_LINKS[robot]
+        if tool_parent not in {
+            "base_link", "shoulder_Link", "upperArm_Link", "foreArm_Link",
+            "wrist1_Link", "wrist2_Link", "wrist3_Link",
+        }:
+            raise RuntimeError(
+                f"Robot {robot} has an invalid AUBO i5 tool parent link: "
+                f"'{tool_parent}'."
+            )
+
+        xyz, rpy_degrees = ROBOT_BASE_POSES[robot]
+        xacro_arguments.extend([
+            f"robot{robot}_enabled:={'true' if robot in active_robots else 'false'}",
+            f"robot{robot}_x:={xyz[0]}",
+            f"robot{robot}_y:={xyz[1]}",
+            f"robot{robot}_z:={xyz[2]}",
+            f"robot{robot}_roll:={math.radians(rpy_degrees[0])}",
+            f"robot{robot}_pitch:={math.radians(rpy_degrees[1])}",
+            f"robot{robot}_yaw:={math.radians(rpy_degrees[2])}",
+            f"robot{robot}_tool_parent_link:={tool_parent}",
+        ])
 
     xacro_path = PathJoinSubstitution([
         FindPackageShare("aubo_description"),
         "urdf", "xacro", "inc", "aubo_cell.xacro",
     ])
+    command = [FindExecutable(name="xacro"), " ", xacro_path]
+    for argument in xacro_arguments:
+        command.extend([" ", argument])
 
-    for robot in active_robots:
-        model = ROBOT_MODELS[robot]
-        tool_parent = ROBOT_TOOL_PARENT_LINKS[robot]
-        root_link = ROBOT_ROOT_LINKS[robot]
-        xyz, rpy_degrees = ROBOT_BASE_POSES[robot]
-        prefix = f"robot{robot}_"
+    robot_description_content = Command(command)
+    robot_description = {
+        "robot_description": ParameterValue(
+            robot_description_content,
+            value_type=str,
+        )
+    }
 
-        robot_description_content = Command([
-            FindExecutable(name="xacro"),
-            " ",
-            xacro_path,
-            " ",
-            "robot_model:=", model,
-            " ",
-            "tool_parent_link:=", tool_parent,
-        ])
-        robot_description = {
-            "robot_description": ParameterValue(
-                robot_description_content,
-                value_type=str,
-            )
-        }
-
-        actions.append(Node(
-            package="robot_state_publisher",
-            executable="robot_state_publisher",
-            namespace=f"robot{robot}",
-            name="robot_state_publisher",
-            output="both",
-            parameters=[
-                robot_description,
-                {"frame_prefix": prefix},
-            ],
-        ))
-        actions.append(Node(
+    return [
+        SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=""),
+        SetEnvironmentVariable(name="AUBO_RVIZ_TARGET_FRAME", value="world"),
+        SetEnvironmentVariable(name="AUBO_RVIZ_CAMERA_DISTANCE", value="4.5"),
+        Node(
             package="joint_state_publisher",
             executable="joint_state_publisher",
-            namespace=f"robot{robot}",
             name="joint_state_publisher",
             output="log",
             parameters=[robot_description],
-        ))
-        actions.append(Node(
-            package="tf2_ros",
-            executable="static_transform_publisher",
-            name=f"robot{robot}_world_transform",
-            output="log",
-            arguments=[
-                "--x", str(xyz[0]),
-                "--y", str(xyz[1]),
-                "--z", str(xyz[2]),
-                "--roll", str(math.radians(rpy_degrees[0])),
-                "--pitch", str(math.radians(rpy_degrees[1])),
-                "--yaw", str(math.radians(rpy_degrees[2])),
-                "--frame-id", "world",
-                "--child-frame-id", prefix + root_link,
-            ],
-        ))
-
-    actions.append(Node(
-        package="aubo_description",
-        executable="aubo_rviz_renderpanel_host",
-        name="aubo_rviz_renderpanel_host",
-        output="both",
-    ))
-    return actions
+        ),
+        Node(
+            package="robot_state_publisher",
+            executable="robot_state_publisher",
+            name="robot_state_publisher",
+            output="both",
+            parameters=[robot_description],
+        ),
+        Node(
+            package="aubo_description",
+            executable="aubo_rviz_renderpanel_host",
+            name="aubo_rviz_renderpanel_host",
+            output="both",
+        ),
+    ]
 
 
 def generate_launch_description():
