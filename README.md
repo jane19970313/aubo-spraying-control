@@ -18,8 +18,8 @@ aubo-spraying-control/
 │   │   └── xacro/inc/
 │   │       ├── aubo.xacro            # Existing single-robot description
 │   │       ├── aubo_macro.xacro      # Existing single-robot macro
-│   │       ├── aubo_cell.xacro       # Combined multi-robot description
-│   │       └── aubo_cell_macro.xacro # Prefixed robot and spray-tool macro
+│   │       ├── aubo_cell.xacro       # One selected robot plus spray tool
+│   │       └── aubo_cell_macro.xacro # Generic URDF loader and spray-tool macro
 │   ├── meshes/                       # Robot and spray-nozzle geometry
 │   ├── rviz/                         # RViz resources
 │   └── src/                          # Native Qt/RViz RenderPanel host
