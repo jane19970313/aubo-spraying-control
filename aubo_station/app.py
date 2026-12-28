@@ -19,6 +19,7 @@ from .services.trajectory_visualization import TrajectoryVisualizationManager
 from .services.csv_json_trajectory_manager import CsvJsonTrajectoryManager
 from .services.painting_orchestrator import PaintingOrchestrator
 from .services.megapose_pose_receiver import MegaPosePoseReceiver
+from .services.aubo_joint_state_bridge import AuboJointStateBridge
 
 
 def main():
@@ -105,6 +106,22 @@ def main():
         QPushButton:disabled { color:#77818B; background:#171D23; border:1px solid #39434D; }
     """)
     window = OperatorHMI()
+
+    # Feed measured ARCS joint positions to the shared robot_state_publisher.
+    # This bridge is read-only and reconnects automatically if ARCS drops.
+    aubo_joint_bridge = AuboJointStateBridge(window)
+    aubo_joint_bridge.connection_changed.connect(
+        lambda connected, message: print(
+            ("AUBO ARCS CONNECTED: " if connected else "AUBO ARCS DISCONNECTED: ")
+            + message,
+            flush=True,
+        )
+    )
+    aubo_joint_bridge.error_occurred.connect(
+        lambda message: print("AUBO ARCS STATE ERROR: " + message, file=sys.stderr, flush=True)
+    )
+    aubo_joint_bridge.start()
+    app.aboutToQuit.connect(aubo_joint_bridge.stop)
 
     # Keep the visualization ROS context isolated from the Qt and robot-status threads.
     visualization = TrajectoryVisualizationManager(window)
