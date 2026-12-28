@@ -78,15 +78,17 @@ PRODUCT_INFEED_X = -0.5
 MEGAPOSE_ENTRY_X = PRODUCT_INFEED_X
 CONVEYOR_MAX_X = 5.1
 
+# TF frame IDs after the per-robot frame_prefix is applied by robot_state_publisher.
+# Trajectory markers and TCP measurements use each robot's base frame and spray TCP.
 ROBOT_FRAMES = {
-    1: "openarmx_body_link0",
-    2: "openarmx_robot2_body_link0",
-    3: "openarmx_robot3_body_link0",
+    1: "robot1_base_link",
+    2: "robot2_base_link",
+    3: "robot3_base_link",
 }
 ROBOT_TCP_FRAMES = {
-    1: "openarmx_left_hand_tcp",
-    2: "openarmx_robot2_left_hand_tcp",
-    3: "openarmx_robot3_left_hand_tcp",
+    1: "robot1_spray_nozzle_tcp",
+    2: "robot2_spray_nozzle_tcp",
+    3: "robot3_spray_nozzle_tcp",
 }
 ROBOT_TOPICS = {
     1: "/paint_visualization",
