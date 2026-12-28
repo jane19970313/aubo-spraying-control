@@ -137,10 +137,17 @@ class RobotEnvironmentManager(QObject):
                 return
             self._process = None
 
+        window_id_file = "/tmp/aubo_rviz_renderpanel_host.window_id"
+        try:
+            os.unlink(window_id_file)
+        except FileNotFoundError:
+            pass
+
         command = (
             "source /opt/ros/humble/setup.bash && "
             "source ~/aubo_ws/install/setup.bash && "
             "unset GTK_PATH LD_PRELOAD LD_AUDIT && "
+            f"export AUBO_RVIZ_WINDOW_ID_FILE={window_id_file} && "
             "exec ros2 launch aubo_description aubo_viewer.launch.py"
         )
         log_file_path = daily_log_path("aubo_viewer")
