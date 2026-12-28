@@ -13,6 +13,9 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <rviz_common/display.hpp>
+#include <rviz_common/panel_dock_widget.hpp>
+#include <rviz_common/properties/property.hpp>
+#include <rviz_common/tool.hpp>
 #include <rviz_common/render_panel.hpp>
 #include <rviz_common/ros_integration/ros_node_abstraction.hpp>
 #include <rviz_common/tool_manager.hpp>
