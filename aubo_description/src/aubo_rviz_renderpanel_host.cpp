@@ -113,8 +113,18 @@ public:
       if (auto * distance = view->subProp("Distance")) {
         distance->setValue(1.8);
       }
+      const char * target_frame_value = std::getenv("AUBO_RVIZ_TARGET_FRAME");
       if (auto * target_frame = view->subProp("Target Frame")) {
-        target_frame->setValue("base_link");
+        target_frame->setValue(
+          target_frame_value != nullptr && target_frame_value[0] != '\\0' ?
+          target_frame_value : "base_link");
+      }
+      const char * camera_distance_value =
+        std::getenv("AUBO_RVIZ_CAMERA_DISTANCE");
+      if (camera_distance_value != nullptr) {
+        if (auto * distance = view->subProp("Distance")) {
+          distance->setValue(std::max(0.1, std::atof(camera_distance_value)));
+        }
       }
     }
 
