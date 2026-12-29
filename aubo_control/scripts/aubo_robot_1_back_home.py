@@ -17,10 +17,6 @@ WORKSPACE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(WORKSPACE))
 from aubo_station.config import AUBO_ARCS_SETTING
 
-WORKSPACE = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(WORKSPACE))
-from aubo_station.config import AUBO_ARCS_SETTING
-
 
 REQUEST_TIMEOUT_MS = 30000
 
@@ -149,7 +145,9 @@ def wait_for_home(robot, motion):
 
 
 def main():
-    argparse.ArgumentParser(description='Move AUBO Robot 1 to zero-radian HOME').parse_args()
+    parser = argparse.ArgumentParser(description='Move AUBO Robot 1 to zero-radian HOME')
+    parser.add_argument('--execute', action='store_true', help='Run without an interactive confirmation')
+    parser.parse_args()
     setting = AUBO_ARCS_SETTING[1]
     robot_name = setting['robot_name']
     rpc = pyaubo_sdk.RpcClient()

@@ -36,7 +36,7 @@ ROBOT_HOME_LOG_KEYS = {
 }
 
 # Robots listed here are the only robots connected and displayed as physical robots.
-ACTIVE_ROBOTS = (1, 2, 3)
+ACTIVE_ROBOTS = (1,)
 
 # Each HMI robot has an independent ARCS RPC endpoint and ARCS robot interface.
 # Use the same host for robots managed by one ARCS instance, or different hosts
