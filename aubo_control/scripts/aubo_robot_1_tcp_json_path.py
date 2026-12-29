@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Execute a joint path from F_side_AT4.csv.joints.json using the group's TCP feed speed.
+Execute a joint path from F_side_AT4.csv.joints.json using its final time_s value.
 
 Input:
     F_side_AT4.csv.joints.json
@@ -8,13 +8,13 @@ Input:
 
 Safety design:
     - Preserves the original connection, state, limit, and confirmation flow.
-    - Uses offline FK arc-length resampling to target the JSON TCP painting speed.
+    - Uses offline FK arc-length resampling for approximately constant TCP speed.
     - Reads physical and active joint limits from ARCS.
     - Checks every waypoint and adjacent waypoint jump.
     - Uses JSON joint values directly; no additional J6 winding offset.
     - Preloads a complete ARCS PathBuffer and executes it with movePathBuffer.
     - Requires MOVE for initial approach and EXECUTE for path motion.
-    - Reads the group's 'time_s', 'velocity', and 'joints' fields.
+    - Uses the final 'time_s' value as the complete path duration; ignores 'velocity'.
     - No safety settings or limits are modified.
 """
 
@@ -529,9 +529,9 @@ def build_tcp_time_path_samples(algorithm, waypoints, times):
         )
 
     # ARCS requires t = number_of_points * interval for nonzero type-3 t,
-    # with an interval of at least 10ms. Keep each interval >= 10ms.
-    interval_count = max(2, int(math.floor(duration / min_sample_period)))
-    sample_count = interval_count + 1
+    # with an interval of at least 10ms. Make points * interval equal duration.
+    sample_count = max(3, int(math.floor(duration / min_sample_period)))
+    interval_count = sample_count - 1
     sample_distances = [
         total_length * index / interval_count
         for index in range(sample_count)
@@ -557,7 +557,7 @@ def build_tcp_time_path_samples(algorithm, waypoints, times):
             for joint in range(6)
         ])
 
-    actual_sample_period = duration / interval_count
+    actual_sample_period = duration / sample_count
     eval_time = sample_count * actual_sample_period
     print("\n========== TCP-SPEED PATH BUFFER ==========")
     print(f"JSON final time_s (total path duration): {duration:.3f} s")
