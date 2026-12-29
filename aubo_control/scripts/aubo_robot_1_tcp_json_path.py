@@ -352,6 +352,10 @@ def clear_paused_motion_path(motion):
         trajectory_queue = motion.getTrajectoryQueueSize()
         if instruction_queue == 0 and trajectory_queue == 0:
             print("RESET path clear confirmed; ARCS motion queues are empty.")
+            # Release StopMove only after the old queued path is confirmed empty.
+            check_rc(motion.startMove(), "startMove(AFTER_RESET_CLEAR)")
+            if not queue_is_empty(motion):
+                raise RuntimeError("ARCS motion queue became non-empty after RESET clear")
             return
         time.sleep(POLL_PERIOD_S)
 
