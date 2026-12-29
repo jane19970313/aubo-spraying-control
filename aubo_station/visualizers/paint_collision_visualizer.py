@@ -5,7 +5,6 @@ PlanningScene collision registration and the standalone ROS node are
 intentionally excluded; TrajectoryVisualizationManager owns publication.
 """
 
-import math
 
 
 class PaintCollisionVisualizer:
@@ -16,13 +15,6 @@ class PaintCollisionVisualizer:
     PRODUCT_COLOR = (0.65, 0.68, 0.72)
     WAYPOINT_COLOR = (0.58, 0.60, 0.63)
     WAYPOINT_ALPHA = 0.18
-    ARROW_CORRECTION = (
-        0.0,
-        -math.sin(math.pi / 4.0),
-        0.0,
-        math.cos(math.pi / 4.0),
-    )
-
     def __init__(
         self,
         marker_type,
@@ -61,7 +53,7 @@ class PaintCollisionVisualizer:
         return marker
 
     def create_trajectory_markers(self, robot, points):
-        """Recreate legacy grouped paths, waypoint dots, and sparse TCP arrows."""
+        """Recreate the legacy grouped paths and waypoint dots."""
         frame_id = self._robot_frames[robot]
         grouped = {}
         for item in points:
@@ -109,47 +101,6 @@ class PaintCollisionVisualizer:
 
             markers.extend((line, waypoints))
 
-            arrow_step = max(1, len(group_points) // 30)
-            for point_index in range(0, len(group_points), arrow_step):
-                item = group_points[point_index]
-                orientation = self._multiply_quaternions(
-                    item["orientation"], self.ARROW_CORRECTION
-                )
-                arrow = self._marker_type()
-                arrow.header.frame_id = frame_id
-                arrow.ns = f"tcp_orientation_{namespace}"
-                arrow.id = point_index
-                arrow.type = self._marker_type.ARROW
-                arrow.action = self._marker_type.ADD
-                arrow.pose.position.x, arrow.pose.position.y, arrow.pose.position.z = (
-                    item["position"]
-                )
-                (
-                    arrow.pose.orientation.x,
-                    arrow.pose.orientation.y,
-                    arrow.pose.orientation.z,
-                    arrow.pose.orientation.w,
-                ) = orientation
-                arrow.scale.x = 0.025
-                arrow.scale.y = 0.0025
-                arrow.scale.z = 0.0025
-                arrow.color.r, arrow.color.g, arrow.color.b = self.PATH_COLOR
-                arrow.color.a = self.PATH_ALPHA
-                markers.append(arrow)
 
         return markers
 
-    @staticmethod
-    def _multiply_quaternions(first, second):
-        ax, ay, az, aw = first
-        bx, by, bz, bw = second
-        result = (
-            aw * bx + ax * bw + ay * bz - az * by,
-            aw * by - ax * bz + ay * bw + az * bx,
-            aw * bz + ax * by - ay * bx + az * bw,
-            aw * bw - ax * bx - ay * by - az * bz,
-        )
-        norm = math.sqrt(sum(value * value for value in result))
-        if norm <= 1e-12:
-            return (0.0, 0.0, 0.0, 1.0)
-        return tuple(value / norm for value in result)
