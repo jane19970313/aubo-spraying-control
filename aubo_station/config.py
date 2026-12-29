@@ -43,25 +43,25 @@ ACTIVE_ROBOTS = (1, 2, 3)
 # when each controller has its own ARCS instance.
 AUBO_ARCS_SETTING = {
     1: {
-        "host": "127.0.0.1",
+        "host": "172.18.0.4",
         "port": 30004,
         "username": "aubo",
         "password": "ajau",
         "robot_name": "rob1",
     },
     2: {
-        "host": "127.0.0.1",
+        "host": "172.18.0.3",
         "port": 30004,
         "username": "aubo",
-        "password": "",
-        "robot_name": "",
+        "password": "ajau",
+        "robot_name": "rob2",
     },
     3: {
-        "host": "127.0.0.1",
+        "host": "172.18.0.2",
         "port": 30004,
         "username": "aubo",
-        "password": "",
-        "robot_name": "",
+        "password": "ajau",
+        "robot_name": "rob3",
     },
 }
 
