@@ -800,7 +800,7 @@ class OperatorHMI(QMainWindow):
                 "Robot {}: {}".format(number, self._motion_ready_messages[number])
                 for number in ACTIVE_ROBOTS if not self._motion_ready.get(number, False)
             ]
-            message = "AUBO VIEWER READY. WAITING FOR ROBOT MOTION CONTROL.\\n" + "\\n".join(pending)
+            message = "AUBO VIEWER READY. WAITING FOR ROBOT MOTION CONTROL.\n" + "\n".join(pending)
         else:
             message = self._viewer_message
         self.trajectory_pane.view.setText(message)
