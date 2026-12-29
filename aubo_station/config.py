@@ -128,14 +128,14 @@ INITIAL_PRODUCT_POSITION = (PRODUCT_INFEED_X, 0.005, 1.200)
 INITIAL_PRODUCT_RPY = (126.2, 17.0, 107.0)
 
 ROBOT_CONTROL_SCRIPTS = {
-    1: "openarmx_csv_tcp_json_path.py",
+    1: "aubo_robot_1_tcp_json_path.py",
     2: "openarmx_robot_2_csv_tcp_json_path.py",
     3: "openarmx_robot_3_csv_tcp_json_path.py",
 }
 
 # Robot-specific HOME scripts used by the RESET workflow.
 ROBOT_RESET_SCRIPTS = {
-    1: "backhome.py",
+    1: "aubo_robot_1_back_home.py",
     2: "backhome2.py",
     3: "backhome3.py",
 }

@@ -11,10 +11,10 @@ class CsvJsonTrajectoryManager(QObject):
     state_changed = Signal(str, str)
     home_state_changed = Signal(str, str)
 
-    WORKSPACE = Path.home() / "aubo_ws"
-    SCRIPTS_DIR = WORKSPACE / "aubo-control" / "scripts"
-    SCRIPT = SCRIPTS_DIR / "aubo_csv_tcp_json_path.py"
-    HOME_SCRIPT = SCRIPTS_DIR / "backhome.py"
+    WORKSPACE = Path(__file__).resolve().parents[2]
+    SCRIPTS_DIR = WORKSPACE / "aubo_control" / "scripts"
+    SCRIPT = SCRIPTS_DIR / "aubo_robot_1_tcp_json_path.py"
+    HOME_SCRIPT = SCRIPTS_DIR / "aubo_robot_1_back_home.py"
     LOG_FILE = Path("/tmp/operator_station_csv_json_path.log")
     HOME_LOG_FILE = Path("/tmp/operator_station_backhome.log")
 
@@ -62,7 +62,7 @@ class CsvJsonTrajectoryManager(QObject):
 
     def return_home(self):
         return self._launch(
-            self.HOME_SCRIPT, ["--arm", "left", "--duration", "5"],
+            self.HOME_SCRIPT, ["--execute"],
             self.HOME_LOG_FILE, self.home_state_changed,
             "return-to-home motion",
         )

@@ -42,8 +42,8 @@ class PaintingOrchestrator(QObject):
     state_changed = Signal(str, str)
     metrics_changed = Signal(object)
     painting_activity_changed = Signal(int, bool)
-    WORKSPACE = Path.home() / "aubo_ws"
-    SCRIPTS_DIR = WORKSPACE / "aubo-control" / "scripts"
+    WORKSPACE = Path(__file__).resolve().parents[2]
+    SCRIPTS_DIR = WORKSPACE / "aubo_control" / "scripts"
     SETUP_FILE = WORKSPACE / "install" / "setup.bash"
     IPC_DIR = Path("/tmp/aubo_operator_station")
     PAUSE_TIMEOUT_SECONDS = 60.0
@@ -332,7 +332,7 @@ class PaintingOrchestrator(QObject):
                 "set -eo pipefail; source /opt/ros/humble/setup.bash; "
                 f"source {shlex.quote(str(self.SETUP_FILE))}; "
                 f"cd {shlex.quote(str(script.parent))}; "
-                f"exec python3 {shlex.quote(str(script))} --arm left"
+                f"exec python3 {shlex.quote(str(script))} --execute"
             )
             log = _ReaderManagedLog()
             try:
