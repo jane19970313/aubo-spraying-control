@@ -12,7 +12,7 @@ Safety design:
     - Reads physical and active joint limits from ARCS.
     - Checks every waypoint and adjacent waypoint jump.
     - Uses JSON joint values directly; no additional J6 winding offset.
-    - Streams joint targets with trackJoint at approximately 10ms intervals.
+    - Streams joint targets against an absolute, fixed-cadence schedule.
     - Requires MOVE for initial approach and EXECUTE for path motion.
     - Preserves the final JSON time_s duration; ignores 'velocity'.
     - No safety settings or limits are modified.
@@ -493,11 +493,11 @@ def wait_for_joint_target(robot, motion, target, timeout_s, phase, args):
 
 def build_track_joint_samples(waypoints, times):
     """
-    Resample the original piecewise-linear joint path at a uniform period.
+    Resample the JSON path on a uniform grid while preserving its total duration.
 
-    The original waypoint order and total JSON duration are retained. When
-    source timestamps are closer than 10ms, intermediate commands are
-    interpolated on the 10ms-class grid rather than sent at the source rate.
+    The interval count is rounded to the nearest 10ms-class interval count.
+    The resulting period is duration / interval_count, so every interval is
+    identical and the complete stream duration remains exactly the JSON duration.
     """
     duration = times[-1] - times[0]
     if not math.isfinite(duration) or duration < TRACK_SAMPLE_PERIOD_S:
@@ -506,7 +506,9 @@ def build_track_joint_samples(waypoints, times):
             f"minimum trackJoint period {TRACK_SAMPLE_PERIOD_S:.3f}s"
         )
 
-    interval_count = max(1, int(math.floor(duration / TRACK_SAMPLE_PERIOD_S)))
+    interval_count = max(
+        1, int(round(duration / TRACK_SAMPLE_PERIOD_S))
+    )
     sample_period = duration / interval_count
     sample_count = interval_count + 1
 
@@ -531,67 +533,75 @@ def build_track_joint_samples(waypoints, times):
             for joint in range(6)
         ])
 
-    # Preserve exact endpoints even in the presence of floating-point rounding.
     samples[0] = list(waypoints[0])
     samples[-1] = list(waypoints[-1])
 
-    print("\\n========== TRACKJOINT TIME RESAMPLING ==========")
+    print("\n========== TRACKJOINT TIME RESAMPLING ==========")
     print(f"JSON time_s start: {times[0]:.6f} s")
-    print(f"JSON total duration: {duration:.3f} s")
+    print(f"JSON total duration: {duration:.6f} s")
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"trackJoint targets: {len(samples)}")
-    print(f"trackJoint interval: {sample_period:.6f} s")
+    print(f"Fixed trackJoint interval: {sample_period:.6f} s")
+    print(f"Difference from 10ms: {(sample_period - TRACK_SAMPLE_PERIOD_S) * 1000.0:+.3f} ms")
     print(f"smooth_scale: {TRACK_SMOOTH_SCALE}")
     print(f"delay_scale: {TRACK_DELAY_SCALE}")
-    print("Original waypoint times below the command period are interpolated.")
-    print("================================================\\n")
+    print("================================================\n")
     return samples, sample_period
 
 
 def execute_track_joint_samples(motion, robot, samples, sample_period, args):
-    """Stream one trackJoint target per time interval while servicing IPC."""
+    """
+    Send trackJoint targets against one absolute monotonic schedule.
+
+    RPC/state polling is kept out of the high-rate streaming loop. A missed
+    deadline is reported as an execution failure instead of silently stretching
+    the path duration.
+    """
     if not hasattr(motion, "trackJoint"):
         raise RuntimeError("ARCS MotionControl has no trackJoint method")
 
+    interval_count = len(samples) - 1
+    expected_duration = interval_count * sample_period
     print(
-        f"Starting trackJoint stream: {len(samples)} targets, "
-        f"{sample_period:.6f}s period"
+        f"Starting fixed-cadence trackJoint stream: {len(samples)} targets, "
+        f"period={sample_period:.6f}s, duration={expected_duration:.6f}s"
     )
 
     # The initial approach already places the robot at samples[0].
-    next_send_deadline = time.monotonic() + sample_period
-    last_target_index = len(samples) - 1
+    stream_start = time.monotonic()
+    max_start_lateness = 0.0
+    max_call_duration = 0.0
+    deadline_tolerance = 0.001
 
     for index, target in enumerate(samples[1:], start=1):
-        # The first streamed target is sent immediately. Later targets are
-        # sent on the uniform cadence, with IPC checked while waiting.
-        if index > 1:
-            while time.monotonic() < next_send_deadline:
-                if read_marker(args.stop_retry_file):
-                    handle_stop_request(motion, args)
-                pause_started = time.monotonic()
-                pause_result = handle_pause_request(motion, robot, args)
-                if pause_result == "RESET_CLEARED":
-                    return pause_result
-                if pause_result == "RESUMED":
-                    next_send_deadline += time.monotonic() - pause_started
-                remaining = next_send_deadline - time.monotonic()
-                if remaining > 0.0:
-                    time.sleep(min(0.002, remaining))
+        scheduled_start = stream_start + (index - 1) * sample_period
 
-        pause_started = time.monotonic()
-        if read_marker(args.stop_retry_file):
-            handle_stop_request(motion, args)
-        pause_result = handle_pause_request(motion, robot, args)
-        if pause_result == "RESET_CLEARED":
-            return pause_result
-        if pause_result == "RESUMED":
-            next_send_deadline += time.monotonic() - pause_started
+        while True:
+            if read_marker(args.stop_retry_file):
+                handle_stop_request(motion, args)
 
-        state = read_state(robot)
-        if state["collision"] or not state["within_limits"]:
+            pause_started = time.monotonic()
+            pause_result = handle_pause_request(motion, robot, args)
+            if pause_result == "RESET_CLEARED":
+                return pause_result
+            if pause_result == "RESUMED":
+                # PAUSE time is excluded from the trajectory's active duration.
+                stream_start += time.monotonic() - pause_started
+                scheduled_start = stream_start + (index - 1) * sample_period
+
+            remaining = scheduled_start - time.monotonic()
+            if remaining <= 0.0:
+                break
+            time.sleep(min(0.001, remaining))
+
+        call_start = time.monotonic()
+        start_lateness = call_start - scheduled_start
+        max_start_lateness = max(max_start_lateness, start_lateness)
+        if start_lateness > deadline_tolerance:
             raise RuntimeError(
-                f"Safety condition detected during trackJoint at sample {index}"
+                f"trackJoint deadline missed at sample {index}/{interval_count}: "
+                f"start lateness={start_lateness * 1000.0:.3f}ms; "
+                "stream aborted rather than extending the trajectory"
             )
 
         check_rc(
@@ -601,22 +611,25 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
                 TRACK_SMOOTH_SCALE,
                 TRACK_DELAY_SCALE,
             ),
-            f"trackJoint sample {index}/{last_target_index}",
+            f"trackJoint sample {index}/{interval_count}",
         )
-        if index > 1:
-            next_send_deadline += sample_period
 
-        now = time.monotonic()
-        if now > next_send_deadline + sample_period:
-            lateness = now - next_send_deadline
-            print(
-                f"WARNING: trackJoint stream is {lateness * 1000.0:.1f}ms "
-                "behind schedule; continuing without a burst."
+        call_duration = time.monotonic() - call_start
+        max_call_duration = max(max_call_duration, call_duration)
+        next_deadline = stream_start + index * sample_period
+        remaining_to_next = next_deadline - time.monotonic()
+
+        if remaining_to_next < -deadline_tolerance:
+            raise RuntimeError(
+                f"trackJoint call overran the next 10ms-class slot at "
+                f"sample {index}/{interval_count}: call={call_duration * 1000.0:.3f}ms, "
+                f"overrun={-remaining_to_next * 1000.0:.3f}ms; "
+                "stream aborted rather than allowing cumulative delay"
             )
 
-    # Let the final trackJoint interval complete, while still servicing IPC.
-    final_deadline = time.monotonic() + sample_period
-    while time.monotonic() < final_deadline:
+    # The final target is assigned one complete interval to reach its endpoint.
+    stream_end = stream_start + expected_duration
+    while time.monotonic() < stream_end:
         if read_marker(args.stop_retry_file):
             handle_stop_request(motion, args)
         pause_started = time.monotonic()
@@ -624,8 +637,18 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
         if pause_result == "RESET_CLEARED":
             return pause_result
         if pause_result == "RESUMED":
-            final_deadline += time.monotonic() - pause_started
-        time.sleep(min(POLL_PERIOD_S, max(0.0, final_deadline - time.monotonic())))
+            stream_start += time.monotonic() - pause_started
+            stream_end = stream_start + expected_duration
+        time.sleep(min(0.001, max(0.0, stream_end - time.monotonic())))
+
+    actual_stream_duration = time.monotonic() - stream_start
+    print(
+        "TRACKJOINT STREAM TIMING: "
+        f"expected={expected_duration:.6f}s, "
+        f"actual={actual_stream_duration:.6f}s, "
+        f"max_start_lateness={max_start_lateness * 1000.0:.3f}ms, "
+        f"max_call_duration={max_call_duration * 1000.0:.3f}ms"
+    )
 
     deadline = time.monotonic() + 30.0
     settled_since = None
@@ -657,7 +680,6 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
         time.sleep(POLL_PERIOD_S)
 
     raise TimeoutError("Robot did not settle at the final trackJoint target")
-
 
 def atomic_write(path, value):
     path = Path(path)
