@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Execute a JSON joint path through 10ms-class trackJoint streaming.
+Execute a JSON joint path through 20ms-class trackJoint streaming.
 
 Input:
     F_side_AT4.csv.joints.json
@@ -45,7 +45,7 @@ REQUEST_TIMEOUT_MS = 120000
 
 JSON_PATH = Path(__file__).with_name("F_side_AT4.csv.joints.json")
 # trackJoint streams interpolated joint targets on a uniform time grid.
-TRACK_SAMPLE_PERIOD_S = 0.01
+TRACK_SAMPLE_PERIOD_S = 0.02
 TRACK_SMOOTH_SCALE = 0.5
 TRACK_DELAY_SCALE = 1.0
 
@@ -495,7 +495,7 @@ def build_track_joint_samples(waypoints, times):
     """
     Resample the JSON path on a uniform grid while preserving its total duration.
 
-    The interval count is rounded to the nearest 10ms-class interval count.
+    The interval count is rounded to the nearest 20ms-class interval count.
     The resulting period is duration / interval_count, so every interval is
     identical and the complete stream duration remains exactly the JSON duration.
     """
@@ -542,7 +542,7 @@ def build_track_joint_samples(waypoints, times):
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"trackJoint targets: {len(samples)}")
     print(f"Fixed trackJoint interval: {sample_period:.6f} s")
-    print(f"Difference from 10ms: {(sample_period - TRACK_SAMPLE_PERIOD_S) * 1000.0:+.3f} ms")
+    print(f"Difference from 20ms: {(sample_period - TRACK_SAMPLE_PERIOD_S) * 1000.0:+.3f} ms")
     print(f"smooth_scale: {TRACK_SMOOTH_SCALE}")
     print(f"delay_scale: {TRACK_DELAY_SCALE}")
     print("================================================\n")
@@ -553,9 +553,8 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
     """
     Send trackJoint targets against one absolute monotonic schedule.
 
-    RPC/state polling is kept out of the high-rate streaming loop. A missed
-    deadline is reported as an execution failure instead of silently stretching
-    the path duration.
+    RPC/state polling is kept out of the streaming loop. Timing overruns are
+    reported as warnings, and the remaining targets are still sent.
     """
     if not hasattr(motion, "trackJoint"):
         raise RuntimeError("ARCS MotionControl has no trackJoint method")
@@ -604,14 +603,11 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
         start_lateness = call_start - scheduled_start
         max_start_lateness = max(max_start_lateness, start_lateness)
         if start_lateness > deadline_tolerance:
-            check_rc(
-                motion.stopMove(True, True),
-                "stopMove(trackJoint start-deadline overrun)",
-            )
-            raise RuntimeError(
-                f"trackJoint deadline missed at sample {index}/{interval_count}: "
-                f"start lateness={start_lateness * 1000.0:.3f}ms; "
-                "motion stop requested instead of extending the trajectory"
+            print(
+                f"WARNING: trackJoint start deadline exceeded at sample "
+                f"{index}/{interval_count}: "
+                f"lateness={start_lateness * 1000.0:.3f}ms; "
+                "continuing without stopping the motion."
             )
 
         check_rc(
@@ -630,15 +626,12 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
         remaining_to_next = next_deadline - time.monotonic()
 
         if remaining_to_next < -deadline_tolerance:
-            check_rc(
-                motion.stopMove(True, True),
-                "stopMove(trackJoint call-overrun)",
-            )
-            raise RuntimeError(
-                f"trackJoint call overran the next 10ms-class slot at "
-                f"sample {index}/{interval_count}: call={call_duration * 1000.0:.3f}ms, "
+            print(
+                f"WARNING: trackJoint call exceeded the next 20ms-class slot "
+                f"at sample {index}/{interval_count}: "
+                f"call={call_duration * 1000.0:.3f}ms, "
                 f"overrun={-remaining_to_next * 1000.0:.3f}ms; "
-                "motion stop requested instead of allowing cumulative delay"
+                "continuing to send the remaining targets."
             )
 
     # The final target is assigned one complete interval to reach its endpoint.
