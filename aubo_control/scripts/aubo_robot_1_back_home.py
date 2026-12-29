@@ -5,18 +5,19 @@ This is an initialization move for an ARCS-connected robot. It does not
 power the robot on/off, release brakes, or change controller settings.
 """
 
-import getpass
+import argparse
+from pathlib import Path
 import math
 import sys
 import time
 
 import pyaubo_sdk
 
+WORKSPACE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(WORKSPACE))
+from aubo_station.config import AUBO_ARCS_SETTING
 
-ROBOT_IP = "127.0.0.1"
-ROBOT_PORT = 30004
-ROBOT_NAME = "rob1"
-USERNAME = "aubo"
+
 REQUEST_TIMEOUT_MS = 30000
 
 # Adjust these two ratios independently (0.0-1.0).
@@ -144,28 +145,31 @@ def wait_for_home(robot, motion):
 
 
 def main():
+    argparse.ArgumentParser(description='Move AUBO Robot 1 to zero-radian HOME').parse_args()
+    setting = AUBO_ARCS_SETTING[1]
+    robot_name = setting['robot_name']
     rpc = pyaubo_sdk.RpcClient()
     connected = False
     motion_command_in_progress = False
     completed = False
 
     try:
-        print(f"Connecting to ARCS at {ROBOT_IP}:{ROBOT_PORT}...")
+        print("Connecting to configured ARCS endpoint...")
         rpc.setRequestTimeout(REQUEST_TIMEOUT_MS)
-        rc = rpc.connect(ROBOT_IP, ROBOT_PORT)
+        rc = rpc.connect(setting['host'], int(setting['port']))
         print(f"Connect result: {rc}")
         if rc != 0:
             raise RuntimeError(f"RPC connection failed: {rc}")
         connected = True
 
-        rpc.login(USERNAME, getpass.getpass("AUBO password: "))
+        rpc.login(setting['username'], setting['password'])
 
         robot_names = rpc.getRobotNames()
         print("Available robots:", robot_names)
-        if ROBOT_NAME not in robot_names:
-            raise RuntimeError(f"Robot {ROBOT_NAME} is not available")
+        if robot_name not in robot_names:
+            raise RuntimeError(f"Robot {robot_name} is not available")
 
-        robot = rpc.getRobotInterface(ROBOT_NAME)
+        robot = rpc.getRobotInterface(robot_name)
         config = robot.getRobotConfig()
         motion = robot.getMotionControl()
 
@@ -199,7 +203,7 @@ def main():
         ) = get_home_move_limits(config)
 
         print("\n========== AUBO HOME INITIALIZATION ==========")
-        print("Robot:", ROBOT_NAME)
+        print("Robot:", robot_name)
         print("Current joints [deg]:")
         print([round(math.degrees(value), 3) for value in start])
         print("Target joints [deg]: [0, 0, 0, 0, 0, 0]")
@@ -223,13 +227,6 @@ def main():
 
         if max(abs(value) for value in deltas_deg) <= math.degrees(TARGET_TOLERANCE_RAD):
             print("Robot is already at the zero-radian home position.")
-            return 0
-
-        confirmation = input(
-            "This will move all six joints to 0 rad. Type HOME to continue: "
-        ).strip()
-        if confirmation != "HOME":
-            print("Cancelled. No motion command was sent.")
             return 0
 
         require_ready(robot, motion)
