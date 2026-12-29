@@ -202,7 +202,7 @@ class PaintingOrchestrator(QObject):
             if current is None:
                 continue
             try:
-                current["resume_file"].write_text("RESUME\\n", encoding="utf-8")
+                current["resume_file"].write_text("RESUME\n", encoding="utf-8")
             except OSError as error:
                 self._write_log("ROBOT_RESUME_REQUEST_FAILED", f"robot={robot}: {error}")
                 self._set_state(
