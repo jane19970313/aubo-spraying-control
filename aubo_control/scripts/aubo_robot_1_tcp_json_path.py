@@ -507,7 +507,7 @@ def build_time_s_joint_samples(waypoints, times):
         raise ValueError("All trackJoint intervals must be positive and finite")
 
     duration = times[-1] - times[0]
-    print("\\n========== JSON TIME_S TIMING ==========")
+    print("\n========== JSON TIME_S TIMING ==========")
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"JSON time_s start: {times[0]:.6f} s")
     print(f"JSON time_s end: {times[-1]:.6f} s")
@@ -515,7 +515,7 @@ def build_time_s_joint_samples(waypoints, times):
     print(f"trackJoint intervals: {len(intervals)}")
     print(f"Interval range: {min(intervals):.6f} - {max(intervals):.6f} s")
     print("No FK calculation or waypoint resampling is performed.")
-    print("========================================\\n")
+    print("========================================\n")
     return waypoints, intervals
 
 
