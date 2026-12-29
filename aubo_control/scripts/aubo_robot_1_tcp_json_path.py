@@ -523,9 +523,17 @@ def build_tcp_speed_path_samples(algorithm, waypoints, times, tcp_velocity):
     if not math.isfinite(total_length) or total_length <= 1e-6:
         raise RuntimeError("TCP translation path length is zero or invalid")
 
-    sample_period = 0.01
-    target_step = tcp_velocity * sample_period
-    interval_count = max(2, int(math.ceil(total_length / target_step)))
+    min_sample_period = 0.01
+    duration = total_length / tcp_velocity
+    if duration < 2.0 * min_sample_period:
+        raise RuntimeError(
+            f"TCP path duration {duration:.6f}s is too short for "
+            f"Joint B-spline's minimum 10ms sample interval"
+        )
+
+    # ARCS requires t = number_of_points * interval for nonzero type-3 t,
+    # with an interval of at least 10ms. Keep each interval >= 10ms.
+    interval_count = max(2, int(math.floor(duration / min_sample_period)))
     sample_count = interval_count + 1
     sample_distances = [
         total_length * index / interval_count
@@ -552,23 +560,24 @@ def build_tcp_speed_path_samples(algorithm, waypoints, times, tcp_velocity):
             for joint in range(6)
         ])
 
-    duration = total_length / tcp_velocity
     actual_sample_period = duration / interval_count
+    eval_time = sample_count * actual_sample_period
     print("\n========== TCP-SPEED PATH BUFFER ==========")
     print(f"JSON target TCP painting speed: {tcp_velocity:.6f} m/s")
     print(f"FK TCP translation length: {total_length:.4f} m")
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"PathBuffer joint waypoints: {len(samples)}")
     json_duration = times[-1] - times[0]
-    print(f"Target PathBuffer duration (TCP length / speed): {duration:.3f} s")
+    print(f"Target TCP duration (TCP length / speed): {duration:.3f} s")
+    print(f"ARCS type-3 pathBufferEval t: {eval_time:.3f} s")
     print(f"JSON time_s duration: {json_duration:.3f} s")
     print(f"Duration difference: {duration - json_duration:+.3f} s")
     print(f"TCP distance per sample: {total_length / interval_count:.6f} m")
-    print(f"Equivalent sample period: {actual_sample_period:.6f} s")
-    print("PathBuffer type: 5 (PathBuffer_JointBSpline)")
+    print(f"Equivalent sample period: {actual_sample_period:.6f} s (minimum 0.010000 s)")
+    print("PathBuffer type: 3 (Joint B-spline)")
     print("TCP speed is feed-forward arc-length parameterization, not feedback correction.")
     print("===========================================\n")
-    return samples, duration
+    return samples, eval_time
 
 
 def prepare_path_buffer(motion, samples, duration, config):
@@ -582,7 +591,7 @@ def prepare_path_buffer(motion, samples, duration, config):
     except Exception:
         pass
 
-    check_rc(motion.pathBufferAlloc(name, 5, len(samples)), "pathBufferAlloc")
+    check_rc(motion.pathBufferAlloc(name, 3, len(samples)), "pathBufferAlloc")
     try:
         batch_size = 100
         for offset in range(0, len(samples), batch_size):
@@ -610,7 +619,7 @@ def prepare_path_buffer(motion, samples, duration, config):
             if motion.pathBufferValid(name):
                 print(
                     f"PathBuffer READY: {len(samples)} points, "
-                    f"duration={duration:.3f}s"
+                    f"ARCS requested duration={duration:.3f}s"
                 )
                 return name
             time.sleep(0.01)
