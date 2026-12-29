@@ -4,11 +4,11 @@ Execute a JSON joint path through 20ms-class trackJoint streaming.
 
 Input:
     F_side_AT4.csv.joints.json
-    One group containing six-axis joint waypoints in radians.
+    One or more ordered groups, each containing six-axis joint waypoints in radians.
 
 Safety design:
     - Preserves the original connection, state, limit, and confirmation flow.
-    - Resamples JSON joint waypoints on a uniform time grid for trackJoint.
+    - Processes every JSON group in order, resampling each group independently.
     - Reads physical and active joint limits from ARCS.
     - Checks every waypoint and adjacent waypoint jump.
     - Uses JSON joint values directly; no additional J6 winding offset.
@@ -82,66 +82,83 @@ def load_joint_json(path):
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Could not read joint JSON: {exc}") from exc
 
-    if not isinstance(groups, list) or len(groups) != 1:
-        raise ValueError("Expected one robot group containing velocity and joints")
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("Expected one or more robot groups containing joints")
 
-    group = groups[0]
-    if not isinstance(group, dict):
-        raise ValueError("JSON robot group must be an object")
+    parsed_groups = []
+    for group_index, group in enumerate(groups):
+        group_number = group_index + 1
+        if not isinstance(group, dict):
+            raise ValueError(f"JSON robot group {group_number} must be an object")
 
-    raw_times = group.get("time_s")
-    if not isinstance(raw_times, list):
-        raise ValueError("JSON robot group has no 'time_s' array")
+        raw_times = group.get("time_s")
+        if not isinstance(raw_times, list):
+            raise ValueError(f"JSON robot group {group_number} has no 'time_s' array")
 
-    times = []
-    for row_number, value in enumerate(raw_times, start=1):
-        try:
-            timestamp = float(value)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"Invalid time_s value at waypoint {row_number}: {exc}") from exc
-        if not math.isfinite(timestamp):
-            raise ValueError(f"Non-finite time_s value at waypoint {row_number}")
-        times.append(timestamp)
+        times = []
+        for row_number, value in enumerate(raw_times, start=1):
+            try:
+                timestamp = float(value)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Invalid time_s in group {group_number}, waypoint {row_number}: {exc}"
+                ) from exc
+            if not math.isfinite(timestamp):
+                raise ValueError(
+                    f"Non-finite time_s in group {group_number}, waypoint {row_number}"
+                )
+            times.append(timestamp)
 
-    raw_waypoints = group.get("joints")
-    if not isinstance(raw_waypoints, list):
-        raise ValueError("JSON robot group has no 'joints' array")
+        raw_waypoints = group.get("joints")
+        if not isinstance(raw_waypoints, list):
+            raise ValueError(f"JSON robot group {group_number} has no 'joints' array")
 
-    waypoints = []
-    for row_number, values in enumerate(raw_waypoints, start=1):
-        if not isinstance(values, list) or len(values) != 6:
+        waypoints = []
+        for row_number, values in enumerate(raw_waypoints, start=1):
+            if not isinstance(values, list) or len(values) != 6:
+                raise ValueError(
+                    f"Invalid joint waypoint in group {group_number}, "
+                    f"row {row_number}: expected six values"
+                )
+            try:
+                q = [float(value) for value in values]
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Invalid joint value in group {group_number}, "
+                    f"row {row_number}: {exc}"
+                ) from exc
+            if not all(math.isfinite(value) for value in q):
+                raise ValueError(
+                    f"Non-finite joint value in group {group_number}, row {row_number}"
+                )
+            waypoints.append(q)
+
+        if len(waypoints) < 3:
             raise ValueError(
-                f"Invalid joint waypoint {row_number}: expected six values"
+                f"Joint tracking path in group {group_number} requires at least 3 waypoints"
             )
-        try:
-            q = [float(value) for value in values]
-        except (TypeError, ValueError) as exc:
+        if len(times) != len(waypoints):
             raise ValueError(
-                f"Invalid joint value at waypoint {row_number}: {exc}"
-            ) from exc
-        if not all(math.isfinite(value) for value in q):
-            raise ValueError(f"Non-finite joint value at waypoint {row_number}")
-        waypoints.append(q)
-
-    if len(waypoints) < 3:
-        raise ValueError("Joint tracking path requires at least 3 waypoints")
-    if len(times) != len(waypoints):
-        raise ValueError(
-            f"time_s/joints length mismatch: {len(times)} != {len(waypoints)}"
-        )
-
-    for index in range(1, len(times)):
-        if times[index] <= times[index - 1]:
-            raise ValueError(
-                f"time_s must be strictly increasing: "
-                f"index {index - 1}={times[index - 1]}s, "
-                f"index {index}={times[index]}s"
+                f"time_s/joints length mismatch in group {group_number}: "
+                f"{len(times)} != {len(waypoints)}"
             )
 
-    if times[-1] <= 0.0:
-        raise ValueError("Final time_s value must be greater than zero")
+        for index in range(1, len(times)):
+            if times[index] <= times[index - 1]:
+                raise ValueError(
+                    f"time_s must be strictly increasing in group {group_number}: "
+                    f"index {index - 1}={times[index - 1]}s, "
+                    f"index {index}={times[index]}s"
+                )
 
-    return waypoints, times
+        if times[-1] <= times[0]:
+            raise ValueError(
+                f"Group {group_number} duration must be greater than zero"
+            )
+
+        parsed_groups.append((waypoints, times))
+
+    return parsed_groups
 
 
 
@@ -718,7 +735,7 @@ def main():
     motion_command_in_progress = False
     path_completed = False
     try:
-        waypoints, times = load_joint_json(json_path)
+        joint_groups = load_joint_json(json_path)
         rpc.setRequestTimeout(REQUEST_TIMEOUT_MS)
         rc = rpc.connect(setting["host"], int(setting["port"]))
         check_rc(rc, "RPC connect")
@@ -731,10 +748,28 @@ def main():
         motion = robot.getMotionControl()
         config = robot.getRobotConfig()
         qmin, qmax, *_ = read_joint_limits(config)
-        preflight_joint_path(waypoints, qmin, qmax)
-        samples, sample_period = build_track_joint_samples(waypoints, times)
+        prepared_groups = []
+        total_waypoints = 0
+        for group_index, (group_waypoints, group_times) in enumerate(joint_groups, start=1):
+            print(
+                f"Preparing group {group_index}/{len(joint_groups)}: "
+                f"{len(group_waypoints)} waypoints"
+            )
+            preflight_joint_path(group_waypoints, qmin, qmax)
+            group_samples, group_sample_period = build_track_joint_samples(
+                group_waypoints, group_times
+            )
+            prepared_groups.append(
+                (group_waypoints, group_samples, group_sample_period)
+            )
+            total_waypoints += len(group_waypoints)
+
+        print(
+            f"Prepared {len(prepared_groups)} groups, "
+            f"{total_waypoints} original waypoints total."
+        )
         current = require_ready_for_motion(robot)
-        first = waypoints[0]
+        first = prepared_groups[0][0][0]
         delta = [math.degrees(first[k] - current["joints"][k]) for k in range(6)]
         if max(abs(x) for x in delta) > START_TOLERANCE_DEG:
             pause_result = handle_pause_request(motion, robot, args)
@@ -772,16 +807,24 @@ def main():
 
         atomic_write(args.phase_file, "PAINT_EXECUTING")
         motion_command_in_progress = True
-        tracking_result = execute_track_joint_samples(
-            motion, robot, samples, sample_period, args
-        )
-        if tracking_result == "RESET_CLEARED":
-            motion_command_in_progress = False
-            return 0
+        for group_index, (group_waypoints, group_samples, group_sample_period) in enumerate(
+            prepared_groups, start=1
+        ):
+            print(
+                f"\n========== EXECUTING GROUP "
+                f"{group_index}/{len(prepared_groups)} ========== "
+            )
+            tracking_result = execute_track_joint_samples(
+                motion, robot, group_samples, group_sample_period, args
+            )
+            if tracking_result == "RESET_CLEARED":
+                motion_command_in_progress = False
+                return 0
 
+        final_waypoints = prepared_groups[-1][0]
         final_state = read_state(robot)
         final_errors = [
-            abs(final_state["joints"][joint] - waypoints[-1][joint])
+            abs(final_state["joints"][joint] - final_waypoints[-1][joint])
             for joint in range(6)
         ]
         if max(final_errors) > math.radians(END_TOLERANCE_DEG):
