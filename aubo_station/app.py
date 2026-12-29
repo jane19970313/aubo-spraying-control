@@ -110,6 +110,7 @@ def main():
     # This bridge is read-only and reconnects automatically if ARCS drops.
     aubo_joint_bridge = AuboJointStateBridge(window)
     aubo_joint_bridge.robot_status_changed.connect(window.set_robot_status)
+    aubo_joint_bridge.motion_ready_changed.connect(window.set_robot_motion_readiness)
     aubo_joint_bridge.connection_changed.connect(
         lambda connected, message: print(
             ("AUBO ARCS CONNECTED: " if connected else "AUBO ARCS DISCONNECTED: ")

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QGraphicsBlurEffect,
 )
 
-from .config import HOOK_CORRECTION_LIMIT_DEG, ADMIN_PASSWORD
+from .config import ACTIVE_ROBOTS, HOOK_CORRECTION_LIMIT_DEG, ADMIN_PASSWORD
 from .widgets.pose_status_overlay import PoseStatusOverlay, ViewContent
 from .widgets.product_select_dialog import ObjectSelectDialog
 from .pages.analysis_dashboard import AnalysisDashboard
@@ -86,6 +86,9 @@ class OperatorHMI(QMainWindow):
         self.selected_product = ""
         self._environment_ready = False
         self._viewer_ready = False
+        self._viewer_message = "Waiting for the AUBO 3D viewer to be ready."
+        self._motion_ready = {number: False for number in ACTIVE_ROBOTS}
+        self._motion_ready_messages = {number: "Waiting for ARCS robot state." for number in ACTIVE_ROBOTS}
         self._operation_state = "READY"
         self._operation_safety_check = None
         self._operation_elapsed_seconds = 0.0
@@ -770,15 +773,38 @@ class OperatorHMI(QMainWindow):
     def set_environment_state(self, state, message, retry=False, show_rviz=False):
         normalized_state = str(state).upper()
         self._viewer_ready = normalized_state in ("VIEWER_READY", "READY")
-        self._environment_ready = normalized_state == "READY"
-        self._refresh_start_enabled()
-        self.trajectory_pane.view.setText(message)
+        self._viewer_message = str(message)
+        self._refresh_environment_readiness()
         self.trajectory_pane.retry_button.setVisible(bool(retry) and not show_rviz)
         widget = getattr(self, "_environment_widget", None)
         if widget is not None:
             widget.setVisible(bool(show_rviz))
         self.trajectory_pane.view.setVisible(not show_rviz and not retry)
         self.trajectory_pane.retry_container.setVisible(bool(retry) and not show_rviz)
+
+    def set_robot_motion_readiness(self, robot, ready, message):
+        robot = int(robot)
+        if robot not in self._motion_ready:
+            return
+        self._motion_ready[robot] = bool(ready)
+        self._motion_ready_messages[robot] = str(message)
+        self._refresh_environment_readiness()
+
+    def _refresh_environment_readiness(self):
+        all_motion_ready = bool(self._motion_ready) and all(self._motion_ready.values())
+        self._environment_ready = self._viewer_ready and all_motion_ready
+        if self._environment_ready:
+            message = "AUBO VIEWER AND ROBOT MOTION CONTROL READY."
+        elif self._viewer_ready:
+            pending = [
+                "Robot {}: {}".format(number, self._motion_ready_messages[number])
+                for number in ACTIVE_ROBOTS if not self._motion_ready.get(number, False)
+            ]
+            message = "AUBO VIEWER READY. WAITING FOR ROBOT MOTION CONTROL.\\n" + "\\n".join(pending)
+        else:
+            message = self._viewer_message
+        self.trajectory_pane.view.setText(message)
+        self._refresh_start_enabled()
 
     def _refresh_start_enabled(self):
         if not hasattr(self, "start_button"):
@@ -818,7 +844,11 @@ class OperatorHMI(QMainWindow):
         if not has_product:
             start_reason = "Select a product first."
         elif not self._environment_ready and self._viewer_ready:
-            start_reason = "The AUBO viewer is ready; robot motion control is not connected yet."
+            pending = "; ".join(
+                "Robot {}: {}".format(number, self._motion_ready_messages[number])
+                for number in ACTIVE_ROBOTS if not self._motion_ready.get(number, False)
+            )
+            start_reason = "AUBO viewer is ready; robot motion control is not ready. " + pending
         elif not self._environment_ready:
             start_reason = "Waiting for the AUBO 3D viewer to be ready."
         elif state != "READY":
