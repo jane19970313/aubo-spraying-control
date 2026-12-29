@@ -11,15 +11,11 @@ import math
 class PaintCollisionVisualizer:
     """Build the product and planned-path markers used by the HMI."""
 
-    PATH_COLORS = (
-        (1.0, 0.15, 0.10),
-        (0.10, 0.80, 1.00),
-        (0.20, 1.00, 0.25),
-        (1.00, 0.70, 0.10),
-        (0.80, 0.20, 1.00),
-    )
+    PATH_COLOR = (0.72, 0.73, 0.75)
+    PATH_ALPHA = 0.20
     PRODUCT_COLOR = (0.65, 0.68, 0.72)
-    WAYPOINT_COLOR = (0.0, 1.0, 0.0)
+    WAYPOINT_COLOR = (0.58, 0.60, 0.63)
+    WAYPOINT_ALPHA = 0.18
     ARROW_CORRECTION = (
         0.0,
         -math.sin(math.pi / 4.0),
@@ -73,7 +69,6 @@ class PaintCollisionVisualizer:
 
         markers = []
         for group_index, (group_id, group_points) in enumerate(grouped.items()):
-            color = self.PATH_COLORS[group_index % len(self.PATH_COLORS)]
             namespace = f"operator_station_robot{robot}_{group_id}"
 
             line = self._marker_type()
@@ -83,8 +78,8 @@ class PaintCollisionVisualizer:
             line.type = self._marker_type.LINE_STRIP
             line.action = self._marker_type.ADD
             line.scale.x = 0.002
-            line.color.r, line.color.g, line.color.b = color
-            line.color.a = 1.0
+            line.color.r, line.color.g, line.color.b = self.PATH_COLOR
+            line.color.a = self.PATH_ALPHA
 
             waypoints = self._marker_type()
             waypoints.header.frame_id = frame_id
@@ -100,7 +95,7 @@ class PaintCollisionVisualizer:
                 waypoints.color.g,
                 waypoints.color.b,
             ) = self.WAYPOINT_COLOR
-            waypoints.color.a = 1.0
+            waypoints.color.a = self.WAYPOINT_ALPHA
 
             for item in group_points:
                 position = item["position"]
@@ -138,8 +133,8 @@ class PaintCollisionVisualizer:
                 arrow.scale.x = 0.025
                 arrow.scale.y = 0.0025
                 arrow.scale.z = 0.0025
-                arrow.color.r, arrow.color.g, arrow.color.b = color
-                arrow.color.a = 1.0
+                arrow.color.r, arrow.color.g, arrow.color.b = self.PATH_COLOR
+                arrow.color.a = self.PATH_ALPHA
                 markers.append(arrow)
 
         return markers
