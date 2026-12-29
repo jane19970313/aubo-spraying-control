@@ -8,7 +8,7 @@ Input:
 
 Safety design:
     - Preserves the original connection, state, limit, and confirmation flow.
-    - Uses JSON time_s differences as exact trackJoint waypoint intervals.
+    - Uses offline FK arc-length resampling to target the JSON TCP painting speed.
     - Reads physical and active joint limits from ARCS.
     - Checks every waypoint and adjacent waypoint jump.
     - Uses JSON joint values directly; no additional J6 winding offset.
@@ -44,9 +44,7 @@ USERNAME = "aubo"
 REQUEST_TIMEOUT_MS = 120000
 
 JSON_PATH = Path(__file__).with_name("F_side_AT4.csv.joints.json")
-# trackJoint intervals are taken directly from adjacent JSON time_s values.
-TRACK_SMOOTH_SCALE = 0.5
-TRACK_DELAY_SCALE = 1.0
+# PathBuffer uses an offline TCP arc-length parameterization.
 
 # Additional preflight checks. These are user-defined screening thresholds,
 # NOT AUBO safety thresholds and NOT a guarantee against protective stops.
@@ -494,47 +492,79 @@ def wait_for_joint_target(robot, motion, target, timeout_s, phase, args):
     )
 
 
-def build_path_buffer_samples(waypoints, times):
-    """Resample the timestamped joint path offline to a uniform 10 ms grid."""
-    if len(waypoints) != len(times):
-        raise ValueError("time_s/joints length mismatch")
-    if len(waypoints) < 3:
-        raise ValueError("Joint path requires at least 3 waypoints")
+def tcp_position_distance(a, b):
+    return math.sqrt(sum((a[index] - b[index]) ** 2 for index in range(3)))
 
-    duration = times[-1] - times[0]
-    if not math.isfinite(duration) or duration <= 0.0:
-        raise ValueError("Invalid trajectory duration from time_s")
 
-    interval_count = max(2, int(math.ceil(duration / 0.01)))
+def build_tcp_speed_path_samples(algorithm, waypoints, tcp_velocity):
+    """
+    Reparameterize the joint path offline by TCP translation arc length.
+
+    Equal TCP-distance samples are then placed into a joint-space PathBuffer.
+    The target total duration is TCP arc length / JSON painting velocity.
+    """
+    poses = []
+    for index, joints in enumerate(waypoints):
+        pose, error = algorithm.forwardKinematics(joints)
+        if error != 0:
+            raise RuntimeError(f"Forward kinematics failed at waypoint {index}: {error}")
+        pose = list(pose)
+        if len(pose) != 6 or not all(math.isfinite(value) for value in pose):
+            raise RuntimeError(f"Invalid FK TCP pose at waypoint {index}")
+        poses.append(pose)
+
+    cumulative = [0.0]
+    for index in range(1, len(poses)):
+        cumulative.append(
+            cumulative[-1] + tcp_position_distance(poses[index - 1], poses[index])
+        )
+
+    total_length = cumulative[-1]
+    if not math.isfinite(total_length) or total_length <= 1e-6:
+        raise RuntimeError("TCP translation path length is zero or invalid")
+
+    sample_period = 0.01
+    target_step = tcp_velocity * sample_period
+    interval_count = max(2, int(math.ceil(total_length / target_step)))
     sample_count = interval_count + 1
-    sample_times = [
-        times[0] + duration * index / interval_count
+    sample_distances = [
+        total_length * index / interval_count
         for index in range(sample_count)
     ]
 
     samples = []
-    source_index = 1
-    for target_time in sample_times:
-        while source_index < len(times) - 1 and times[source_index] < target_time:
-            source_index += 1
-        t0 = times[source_index - 1]
-        t1 = times[source_index]
-        ratio = (target_time - t0) / (t1 - t0)
-        q0 = waypoints[source_index - 1]
-        q1 = waypoints[source_index]
+    segment_index = 1
+    for target_distance in sample_distances:
+        while (segment_index < len(cumulative) - 1
+               and cumulative[segment_index] < target_distance):
+            segment_index += 1
+
+        start_distance = cumulative[segment_index - 1]
+        end_distance = cumulative[segment_index]
+        span = end_distance - start_distance
+        ratio = 0.0 if span <= 1e-12 else (
+            (target_distance - start_distance) / span
+        )
+        q0 = waypoints[segment_index - 1]
+        q1 = waypoints[segment_index]
         samples.append([
             q0[joint] + ratio * (q1[joint] - q0[joint])
             for joint in range(6)
         ])
 
-    sample_period = duration / interval_count
-    print("\n========== PATH BUFFER TIMING ==========")
+    duration = total_length / tcp_velocity
+    actual_sample_period = duration / interval_count
+    print("\n========== TCP-SPEED PATH BUFFER ==========")
+    print(f"JSON target TCP painting speed: {tcp_velocity:.6f} m/s")
+    print(f"FK TCP translation length: {total_length:.4f} m")
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"PathBuffer joint waypoints: {len(samples)}")
-    print(f"JSON time_s duration: {duration:.6f} s")
-    print(f"Uniform PathBuffer sample period: {sample_period:.6f} s")
+    print(f"Target PathBuffer duration: {duration:.3f} s")
+    print(f"TCP distance per sample: {total_length / interval_count:.6f} m")
+    print(f"Equivalent sample period: {actual_sample_period:.6f} s")
     print("PathBuffer type: 5 (PathBuffer_JointBSpline)")
-    print("========================================\n")
+    print("TCP speed is feed-forward arc-length parameterization, not feedback correction.")
+    print("===========================================\n")
     return samples, duration
 
 
@@ -675,8 +705,10 @@ def main():
         config = robot.getRobotConfig()
         qmin, qmax, *_ = read_joint_limits(config)
         preflight_joint_path(waypoints, qmin, qmax)
-        samples, path_duration = build_path_buffer_samples(waypoints, times)
-        print(f"JSON target TCP painting speed: {tcp_velocity:.6f} m/s")
+        algorithm = robot.getRobotAlgorithm()
+        samples, path_duration = build_tcp_speed_path_samples(
+            algorithm, waypoints, tcp_velocity
+        )
         path_buffer_name = prepare_path_buffer(motion, samples, path_duration, config)
         current = require_ready_for_motion(robot)
         first = waypoints[0]
@@ -724,32 +756,16 @@ def main():
             motion_command_in_progress = False
             return 0
 
-        deadline = time.monotonic() + PATH_EXECUTION_TIMEOUT_S
-        settled_since = None
-        while time.monotonic() < deadline:
-            if read_marker(args.stop_retry_file):
-                handle_stop_request(motion, args)
-
-            pause_result = handle_pause_request(motion, robot, args)
-            if pause_result == "RESET_CLEARED":
-                motion_command_in_progress = False
-                return 0
-
-            state = read_state(robot)
-            if state["collision"] or not state["within_limits"]:
-                raise RuntimeError("Safety condition during painting")
-            errors = [abs(state["joints"][k] - samples[-1][k]) for k in range(6)]
-            settled = state["steady"] and queue_is_empty(motion) and max(errors) <= math.radians(END_TOLERANCE_DEG)
-            if settled:
-                if settled_since is None:
-                    settled_since = time.monotonic()
-                elif time.monotonic() - settled_since >= SETTLE_TIME_S:
-                    break
-            else:
-                settled_since = None
-            time.sleep(POLL_PERIOD_S)
-        else:
-            raise TimeoutError("Timed joint tracking execution timed out")
+        final_state = read_state(robot)
+        final_errors = [
+            abs(final_state["joints"][joint] - samples[-1][joint])
+            for joint in range(6)
+        ]
+        if max(final_errors) > math.radians(END_TOLERANCE_DEG):
+            raise RuntimeError(
+                "PathBuffer ended outside final joint tolerance: "
+                f"{[round(math.degrees(value), 3) for value in final_errors]} deg"
+            )
         path_completed = True
         motion_command_in_progress = False
         atomic_write(args.phase_file, "COMPLETED")
@@ -762,6 +778,11 @@ def main():
         return 1
     finally:
         if connected:
+            try:
+                if "motion" in locals() and "path_buffer_name" in locals():
+                    motion.pathBufferFree(path_buffer_name)
+            except Exception as exc:
+                print("PathBuffer release warning:", exc)
             try:
                 rpc.disconnect()
             except Exception as exc:
