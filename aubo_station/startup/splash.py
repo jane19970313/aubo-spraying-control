@@ -34,17 +34,15 @@ class _SplashArtwork(QLabel):
 
     def _refresh_pixmap(self):
         if not self._source.isNull() and self.width() > 0 and self.height() > 0:
-            # Preserve the complete original artwork without cropping.
-            # Slightly enlarge the artwork to reduce the narrow side margins.
+            # Fill the complete artwork area and crop only the excess edges.
             target = self.size()
-            zoomed_size = target * 1.035
             scaled = self._source.scaled(
-                zoomed_size,
-                Qt.AspectRatioMode.KeepAspectRatio,
+                target,
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                 Qt.TransformationMode.SmoothTransformation,
             )
-            x = max(0, (scaled.width() - target.width()) // 2)
-            y = max(0, (scaled.height() - target.height()) // 2)
+            x = (scaled.width() - target.width()) // 2
+            y = (scaled.height() - target.height()) // 2
             self.setPixmap(scaled.copy(x, y, target.width(), target.height()))
 
 
@@ -74,10 +72,10 @@ class StartupSplash(QDialog):
         """)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(10, 8, 10, 8)
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(4)
 
-        # Reuse the original Control Station splash image without modifying its files.
+        # Load the AUBO valve-painting splash artwork from the shared assets directory.
         artwork_path = (
             Path(__file__).resolve().parent.parent
             / "assets" / "splash_screen.webp"
