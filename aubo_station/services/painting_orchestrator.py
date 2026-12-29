@@ -65,6 +65,8 @@ class PaintingOrchestrator(QObject):
         self._current = {robot: None for robot in ACTIVE_ROBOTS}
         self._reset_processes = {}
         self._reset_launch_failures = []
+        self._reset_waiting_controllers = set()
+        self._reset_clear_deadline = None
         self._pause_started_at = None
         self._pause_wait_started_at = None
         self._timer = QTimer(self)
@@ -148,7 +150,7 @@ class PaintingOrchestrator(QObject):
             return False
         self._pause_started_at = time.monotonic()
         self._pause_wait_started_at = self._pause_started_at
-        self._set_state("PAUSING", "PAUSE requested. Waiting for every active robot's MoveIt execution action to reach a terminal state.")
+        self._set_state("PAUSING", "PAUSE requested. Waiting for each active ARCS controller to confirm physical standstill.")
         for robot, current in self._current.items():
             if current is None:
                 continue
@@ -170,7 +172,7 @@ class PaintingOrchestrator(QObject):
         if self._pause_started_at is None:
             self._pause_started_at = time.monotonic()
         self._pause_wait_started_at = time.monotonic()
-        self._set_state("PAUSING", "Retrying PAUSE for robots without a confirmed MoveIt terminal state.")
+        self._set_state("PAUSING", "Retrying PAUSE for robots without confirmed ARCS standstill.")
         for robot, current in self._current.items():
             if current is None or current["process"].poll() is not None:
                 continue
@@ -243,7 +245,7 @@ class PaintingOrchestrator(QObject):
             self._timer.stop()
             return
         if not pending:
-            self._set_state("PAUSED", "All active robots' MoveIt execution actions reached terminal states. Controller processes and queued tasks remain preserved; RESUME continues from the nearest saved trajectory waypoint.")
+            self._set_state("PAUSED", "All active ARCS controllers confirmed standstill. Controller processes and remaining trackJoint samples are preserved; RESUME continues the saved trajectory.")
             self._timer.stop()
         elif (
             self._pause_wait_started_at is not None
@@ -252,29 +254,12 @@ class PaintingOrchestrator(QObject):
             self._set_state(
                 "PAUSE_FAILED",
                 f"PAUSE was not confirmed by robot(s) {tuple(pending)} within "
-                f"{self.PAUSE_TIMEOUT_SECONDS:.1f}s. Do not RESUME; verify the MoveIt stop request and physical robot state.",
+                f"{self.PAUSE_TIMEOUT_SECONDS:.1f}s. Do not RESUME; verify the ARCS stop request and physical robot state.",
             )
             self._timer.stop()
 
 
     def reset(self):
-        if self._state == "PAUSE_FAILED":
-            moving_controllers = [
-                robot for robot, current in self._current.items()
-                if (
-                    current is not None
-                    and current["process"].poll() is None
-                    and self._read_marker(current["pause_ack_file"]) != "PAUSED"
-                )
-            ]
-            if moving_controllers:
-                self._set_state(
-                    "PAUSE_FAILED",
-                    f"RESET blocked because controller process(es) {tuple(moving_controllers)} "
-                    "are still active after an unconfirmed PAUSE. Verify physical standstill "
-                    "and stop motion before requesting HOME.",
-                )
-                return False
         if self._state not in ("READY", "PAUSED", "PAUSE_FAILED", "RESET_FAILED"):
             self.state_changed.emit(
                 "FAILED", f"RESET is unavailable while the operation state is {self._state}."
@@ -301,23 +286,65 @@ class PaintingOrchestrator(QObject):
 
         self._reset_processes.clear()
         self._reset_launch_failures = []
+        self._reset_waiting_controllers = set()
+        self._reset_clear_deadline = None
+
         if self._state in ("PAUSED", "PAUSE_FAILED"):
             for robot, current in self._current.items():
                 if current is None:
                     continue
+                if (
+                    current["process"].poll() is not None
+                    or self._read_marker(current["pause_ack_file"]) != "PAUSED"
+                ):
+                    self._set_state(
+                        "RESET_FAILED",
+                        f"RESET blocked for robot {robot}: ARCS standstill is not confirmed. "
+                        "Do not launch HOME; verify the physical robot state.",
+                    )
+                    return False
                 try:
-                    current["process"].terminate()
-                    current["process"].wait(timeout=2.0)
-                except subprocess.TimeoutExpired:
-                    current["process"].kill()
-                    current["process"].wait(timeout=1.0)
+                    current["reset_file"].write_text("RESET\\n", encoding="utf-8")
+                    self._reset_waiting_controllers.add(robot)
+                    self._write_log(
+                        "ROBOT_RESET_CLEAR_REQUESTED",
+                        f"robot={robot} pid={current['process'].pid}",
+                    )
                 except OSError as error:
-                    self._write_log("PAUSED_CONTROLLER_CLOSE_FAILED", f"robot={robot}: {error}")
-                try:
-                    current["log"].close()
-                except OSError:
-                    pass
-                self._cleanup_task_files(current)
+                    self._set_state(
+                        "RESET_FAILED",
+                        f"Could not request ARCS path clearing for robot {robot}: {error}",
+                    )
+                    return False
+
+        if self._reset_waiting_controllers:
+            self._reset_clear_deadline = time.monotonic() + 15.0
+            self._set_state(
+                "RESETTING",
+                "Clearing the paused ARCS trackJoint path before HOME.",
+            )
+            self._timer.start()
+            self._poll()
+            return True
+
+        return self._launch_home_processes(scripts)
+
+    def _launch_home_processes(self, scripts=None):
+        if scripts is None:
+            scripts = {}
+            for robot in ACTIVE_ROBOTS:
+                script_name = ROBOT_RESET_SCRIPTS.get(robot)
+                script = self.SCRIPTS_DIR / script_name if script_name else None
+                if script is None or not script.is_file():
+                    self._set_state(
+                        "RESET_FAILED",
+                        f"Robot {robot} HOME script is not available: {script}",
+                    )
+                    return False
+                scripts[robot] = script
+
+        self._reset_processes.clear()
+        self._reset_launch_failures = []
         self._set_state(
             "RESETTING",
             f"Starting HOME return for active robots simultaneously: {ACTIVE_ROBOTS}.",
@@ -512,7 +539,9 @@ class PaintingOrchestrator(QObject):
         pause_file = self.IPC_DIR / f"{task_id}.pause"
         resume_file = self.IPC_DIR / f"{task_id}.resume"
         pause_ack_file = self.IPC_DIR / f"{task_id}.pause_ack"
-        for path in (ready_file, trigger_file, stop_ack_file, stop_retry_file, phase_file, pause_file, resume_file, pause_ack_file):
+        reset_file = self.IPC_DIR / f"{task_id}.reset"
+        reset_clear_ack_file = self.IPC_DIR / f"{task_id}.reset_ack"
+        for path in (ready_file, trigger_file, stop_ack_file, stop_retry_file, phase_file, pause_file, resume_file, pause_ack_file, reset_file, reset_clear_ack_file):
             try:
                 path.unlink()
             except FileNotFoundError:
@@ -535,7 +564,9 @@ class PaintingOrchestrator(QObject):
             f"--phase-file {shlex.quote(str(phase_file))} "
             f"--pause-file {shlex.quote(str(pause_file))} "
             f"--resume-file {shlex.quote(str(resume_file))} "
-            f"--pause-ack-file {shlex.quote(str(pause_ack_file))}"
+            f"--pause-ack-file {shlex.quote(str(pause_ack_file))} "
+            f"--reset-file {shlex.quote(str(reset_file))} "
+            f"--reset-ack-file {shlex.quote(str(reset_clear_ack_file))}"
         )
         log = _ReaderManagedLog()
         try:
@@ -564,6 +595,7 @@ class PaintingOrchestrator(QObject):
             "phase_file": phase_file,
             "pause_file": pause_file, "resume_file": resume_file,
             "pause_ack_file": pause_ack_file,
+            "reset_file": reset_file, "reset_ack_file": reset_clear_ack_file,
             "triggered": False, "log_path": log_file_path,
         }
         self._write_log(
@@ -583,7 +615,8 @@ class PaintingOrchestrator(QObject):
             current["ready_file"], current["trigger_file"],
             current["stop_ack_file"], current["stop_retry_file"],
             current["phase_file"], current.get("pause_file"), current.get("resume_file"),
-            current.get("pause_ack_file"),
+            current.get("pause_ack_file"), current.get("reset_file"),
+            current.get("reset_ack_file"),
         ):
             try:
                 path.unlink()
@@ -591,6 +624,68 @@ class PaintingOrchestrator(QObject):
                 pass
 
     def _poll_reset(self):
+        if self._reset_waiting_controllers:
+            pending = []
+            failures = []
+            for robot in tuple(self._reset_waiting_controllers):
+                current = self._current.get(robot)
+                if current is None:
+                    failures.append(robot)
+                    continue
+
+                return_code = current["process"].poll()
+                reset_ack = self._read_marker(current["reset_ack_file"])
+                if reset_ack == "RESET_CLEARED":
+                    if return_code is None:
+                        pending.append(robot)
+                        continue
+                    if return_code == 0:
+                        if not current.get("log_closed"):
+                            current["log"].close()
+                            current["log_closed"] = True
+                        self._cleanup_task_files(current)
+                        self._current[robot] = None
+                        self._reset_waiting_controllers.discard(robot)
+                        self._write_log(
+                            "ROBOT_ARCS_PATH_CLEARED",
+                            f"robot={robot} return_code=0",
+                        )
+                    else:
+                        failures.append(robot)
+                elif return_code is not None:
+                    failures.append(robot)
+                else:
+                    pending.append(robot)
+
+            if failures:
+                self._set_state(
+                    "RESET_FAILED",
+                    f"ARCS path clearing was not confirmed for robot(s): {tuple(sorted(set(failures)))}. "
+                    "HOME was not started. Inspect the controller log and physical robot state.",
+                )
+                self._reset_waiting_controllers.clear()
+                self._timer.stop()
+                return
+
+            if pending:
+                if (
+                    self._reset_clear_deadline is not None
+                    and time.monotonic() >= self._reset_clear_deadline
+                ):
+                    self._set_state(
+                        "RESET_FAILED",
+                        f"Timed out waiting for ARCS path clearing on robot(s): {tuple(pending)}. "
+                        "HOME was not started.",
+                    )
+                    self._reset_waiting_controllers.clear()
+                    self._timer.stop()
+                return
+
+            self._reset_waiting_controllers.clear()
+            self._reset_clear_deadline = None
+            self._launch_home_processes()
+            return
+
         for robot, current in list(self._reset_processes.items()):
             return_code = current["process"].poll()
             if return_code is None:
@@ -838,7 +933,7 @@ class PaintingOrchestrator(QObject):
             return
         suffixes = (
             ".ready", ".trigger", ".stop_ack", ".stop_retry", ".stop_failed",
-            ".phase", ".pause", ".resume", ".pause_ack",
+            ".phase", ".pause", ".resume", ".pause_ack", ".reset", ".reset_ack",
         )
         for path in self.IPC_DIR.iterdir():
             if not path.is_file():
