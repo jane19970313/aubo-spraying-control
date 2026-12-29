@@ -559,20 +559,34 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
     )
 
     # The initial approach already places the robot at samples[0].
-    start_time = time.monotonic()
-    next_deadline = start_time + sample_period
-    started = False
+    next_send_deadline = time.monotonic() + sample_period
+    last_target_index = len(samples) - 1
 
     for index, target in enumerate(samples[1:], start=1):
+        # The first streamed target is sent immediately. Later targets are
+        # sent on the uniform cadence, with IPC checked while waiting.
+        if index > 1:
+            while time.monotonic() < next_send_deadline:
+                if read_marker(args.stop_retry_file):
+                    handle_stop_request(motion, args)
+                pause_started = time.monotonic()
+                pause_result = handle_pause_request(motion, robot, args)
+                if pause_result == "RESET_CLEARED":
+                    return pause_result
+                if pause_result == "RESUMED":
+                    next_send_deadline += time.monotonic() - pause_started
+                remaining = next_send_deadline - time.monotonic()
+                if remaining > 0.0:
+                    time.sleep(min(0.002, remaining))
+
         pause_started = time.monotonic()
         if read_marker(args.stop_retry_file):
             handle_stop_request(motion, args)
-
         pause_result = handle_pause_request(motion, robot, args)
         if pause_result == "RESET_CLEARED":
             return pause_result
         if pause_result == "RESUMED":
-            next_deadline += time.monotonic() - pause_started
+            next_send_deadline += time.monotonic() - pause_started
 
         state = read_state(robot)
         if state["collision"] or not state["within_limits"]:
@@ -587,25 +601,20 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
                 TRACK_SMOOTH_SCALE,
                 TRACK_DELAY_SCALE,
             ),
-            f"trackJoint sample {index}/{len(samples) - 1}",
+            f"trackJoint sample {index}/{last_target_index}",
         )
-        started = True
+        next_send_deadline += sample_period
 
-        # Maintain the requested cadence without issuing catch-up bursts.
         now = time.monotonic()
-        if now < next_deadline:
-            time.sleep(next_deadline - now)
-        else:
-            lateness = now - next_deadline
-            if lateness > sample_period:
-                print(
-                    f"WARNING: trackJoint stream is {lateness * 1000.0:.1f}ms "
-                    "behind schedule; continuing without a burst."
-                )
-        next_deadline += sample_period
+        if now > next_send_deadline + sample_period:
+            lateness = now - next_send_deadline
+            print(
+                f"WARNING: trackJoint stream is {lateness * 1000.0:.1f}ms "
+                "behind schedule; continuing without a burst."
+            )
 
-    # Allow the final target interval to complete, while still servicing PAUSE.
-    final_deadline = next_deadline
+    # Let the final trackJoint interval complete, while still servicing IPC.
+    final_deadline = time.monotonic() + sample_period
     while time.monotonic() < final_deadline:
         if read_marker(args.stop_retry_file):
             handle_stop_request(motion, args)
@@ -693,7 +702,6 @@ def main():
         config = robot.getRobotConfig()
         qmin, qmax, *_ = read_joint_limits(config)
         preflight_joint_path(waypoints, qmin, qmax)
-        algorithm = robot.getRobotAlgorithm()
         samples, sample_period = build_track_joint_samples(waypoints, times)
         current = require_ready_for_motion(robot)
         first = waypoints[0]
@@ -763,9 +771,6 @@ def main():
         return 1
     finally:
         if connected:
-            try:
-                if "motion" in locals():
-                    pass
             try:
                 rpc.disconnect()
             except Exception as exc:
