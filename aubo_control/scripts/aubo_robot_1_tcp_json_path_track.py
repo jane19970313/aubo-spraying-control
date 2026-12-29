@@ -603,7 +603,8 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
             ),
             f"trackJoint sample {index}/{last_target_index}",
         )
-        next_send_deadline += sample_period
+        if index > 1:
+            next_send_deadline += sample_period
 
         now = time.monotonic()
         if now > next_send_deadline + sample_period:
