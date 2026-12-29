@@ -401,7 +401,7 @@ def handle_pause_request(motion, robot, args):
                 atomic_write(args.phase_file, "RESUME_FAILED")
                 raise
             atomic_write(args.pause_ack_file, "RESUMED")
-            atomic_write(args.phase_file, "PAINT_EXECUTING")
+            atomic_write(args.phase_file, "RESUME_EXECUTING")
             for marker_path in (args.pause_file, args.resume_file):
                 try:
                     Path(marker_path).unlink()
@@ -660,7 +660,7 @@ def main():
                 break
             time.sleep(0.02)
 
-        atomic_write(args.phase_file, "RESUME_EXECUTING")
+        atomic_write(args.phase_file, "PAINT_EXECUTING")
         motion_command_in_progress = True
         tracking_result = execute_timed_joint_tracking(
             motion, robot, samples, intervals, args
