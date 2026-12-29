@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Execute a JSON joint path through 20ms-class trackJoint streaming.
+Execute a JSON joint path through 40ms-class trackJoint streaming.
 
 Input:
     F_side_AT4.csv.joints.json
@@ -45,7 +45,7 @@ REQUEST_TIMEOUT_MS = 120000
 
 JSON_PATH = Path(__file__).with_name("F_side_AT4.csv.joints.json")
 # trackJoint streams interpolated joint targets on a uniform time grid.
-TRACK_SAMPLE_PERIOD_S = 0.02
+TRACK_SAMPLE_PERIOD_S = 0.04
 TRACK_SMOOTH_SCALE = 0.5
 TRACK_DELAY_SCALE = 1.0
 
@@ -512,7 +512,7 @@ def build_track_joint_samples(waypoints, times):
     """
     Resample the JSON path on a uniform grid while preserving its total duration.
 
-    The interval count is rounded to the nearest 20ms-class interval count.
+    The interval count is rounded to the nearest 40ms-class interval count.
     The resulting period is duration / interval_count, so every interval is
     identical and the complete stream duration remains exactly the JSON duration.
     """
@@ -559,7 +559,7 @@ def build_track_joint_samples(waypoints, times):
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"trackJoint targets: {len(samples)}")
     print(f"Fixed trackJoint interval: {sample_period:.6f} s")
-    print(f"Difference from 20ms: {(sample_period - TRACK_SAMPLE_PERIOD_S) * 1000.0:+.3f} ms")
+    print(f"Difference from 40ms: {(sample_period - TRACK_SAMPLE_PERIOD_S) * 1000.0:+.3f} ms")
     print(f"smooth_scale: {TRACK_SMOOTH_SCALE}")
     print(f"delay_scale: {TRACK_DELAY_SCALE}")
     print("================================================\n")
@@ -644,7 +644,7 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
 
         if remaining_to_next < -deadline_tolerance:
             print(
-                f"WARNING: trackJoint call exceeded the next 20ms-class slot "
+                f"WARNING: trackJoint call exceeded the next 40ms-class slot "
                 f"at sample {index}/{interval_count}: "
                 f"call={call_duration * 1000.0:.3f}ms, "
                 f"overrun={-remaining_to_next * 1000.0:.3f}ms; "
@@ -674,6 +674,11 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
         f"max_call_duration={max_call_duration * 1000.0:.3f}ms"
     )
 
+    return "STREAMED"
+
+
+def wait_for_final_track_joint_target(robot, motion, target, args):
+    """Confirm settling once, after every trajectory group has been streamed."""
     deadline = time.monotonic() + 30.0
     settled_since = None
     while time.monotonic() < deadline:
@@ -691,7 +696,7 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
             raise RuntimeError("Safety condition detected after trackJoint stream")
 
         errors = [
-            abs(state["joints"][joint] - samples[-1][joint])
+            abs(state["joints"][joint] - target[joint])
             for joint in range(6)
         ]
         if state["steady"] and max(errors) <= math.radians(END_TOLERANCE_DEG):
@@ -822,16 +827,12 @@ def main():
                 return 0
 
         final_waypoints = prepared_groups[-1][0]
-        final_state = read_state(robot)
-        final_errors = [
-            abs(final_state["joints"][joint] - final_waypoints[-1][joint])
-            for joint in range(6)
-        ]
-        if max(final_errors) > math.radians(END_TOLERANCE_DEG):
-            raise RuntimeError(
-                "trackJoint ended outside final joint tolerance: "
-                f"{[round(math.degrees(value), 3) for value in final_errors]} deg"
-            )
+        final_result = wait_for_final_track_joint_target(
+            robot, motion, final_waypoints[-1], args
+        )
+        if final_result == "RESET_CLEARED":
+            motion_command_in_progress = False
+            return 0
         path_completed = True
         motion_command_in_progress = False
         atomic_write(args.phase_file, "COMPLETED")
