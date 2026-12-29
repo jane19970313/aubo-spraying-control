@@ -379,7 +379,7 @@ class RobotStatusCard(QFrame):
         model.setFixedWidth(150)
         model.setFixedHeight(260)
         model.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        image_path = Path(__file__).resolve().parent / "assets" / "industrial_robot.svg"
+        image_path = Path(__file__).resolve().parent.parent / "assets" / "industrial_robot.svg"
         renderer = QSvgRenderer(str(image_path))
         image = QPixmap(150, 240)
         image.fill(Qt.GlobalColor.transparent)
