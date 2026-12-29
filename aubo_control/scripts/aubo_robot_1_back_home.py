@@ -17,6 +17,10 @@ WORKSPACE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(WORKSPACE))
 from aubo_station.config import AUBO_ARCS_SETTING
 
+WORKSPACE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(WORKSPACE))
+from aubo_station.config import AUBO_ARCS_SETTING
+
 
 REQUEST_TIMEOUT_MS = 30000
 

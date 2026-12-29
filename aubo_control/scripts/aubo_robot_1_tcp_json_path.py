@@ -18,14 +18,19 @@ Safety design:
     - No safety settings or limits are modified.
 """
 
-import getpass
+import argparse
 import json
+import os
 import math
 import sys
 import time
 from pathlib import Path
 
 import pyaubo_sdk
+
+WORKSPACE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(WORKSPACE))
+from aubo_station.config import AUBO_ARCS_SETTING
 
 
 # ---------------------------------------------------------------------
@@ -463,182 +468,133 @@ def execute_timed_joint_tracking(motion, samples, intervals):
 
     print("All timed joint tracking samples submitted.")
 
+def atomic_write(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(value + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def read_marker(path):
+    try:
+        return Path(path).read_text(encoding="utf-8").strip().upper()
+    except (FileNotFoundError, OSError):
+        return ""
+
+
 def main():
+    parser = argparse.ArgumentParser(description="AUBO Robot 1 trajectory controller")
+    for name in ("csv", "ready-file", "trigger-file", "stop-ack-file",
+                 "stop-retry-file", "phase-file", "pause-file", "resume-file",
+                 "pause-ack-file"):
+        parser.add_argument("--" + name, required=True)
+    args = parser.parse_args()
+    csv_path = Path(args.csv).expanduser().resolve()
+    json_path = Path(str(csv_path) + ".joints.json")
+    setting = AUBO_ARCS_SETTING[1]
     rpc = pyaubo_sdk.RpcClient()
     connected = False
     motion_command_in_progress = False
     path_completed = False
-    motion = None
-
     try:
-        waypoints, tcp_velocity = load_joint_json(JSON_PATH)
-
-        print("Joint JSON:", JSON_PATH)
-        print("pyaubo-sdk version:", getattr(pyaubo_sdk, "__version__", "unknown"))
-        print("JSON joint waypoints:", len(waypoints))
-        print(f"Group TCP velocity: {tcp_velocity:.9f} m/s")
-        print("Only the group's 'velocity' and 'joints' fields are used.")
-
+        waypoints, tcp_velocity = load_joint_json(json_path)
         rpc.setRequestTimeout(REQUEST_TIMEOUT_MS)
-        rc = rpc.connect(ROBOT_IP, ROBOT_PORT)
-        print(f"ARCS RPC connection {ROBOT_IP}:{ROBOT_PORT}: {rc}")
+        rc = rpc.connect(setting["host"], int(setting["port"]))
         check_rc(rc, "RPC connect")
         connected = True
-
-        rpc.login(USERNAME, getpass.getpass("AUBO password: "))
-
-        if ROBOT_NAME not in rpc.getRobotNames():
-            raise RuntimeError(f"Robot {ROBOT_NAME} is not available")
-
-        robot = rpc.getRobotInterface(ROBOT_NAME)
+        rpc.login(setting["username"], setting["password"])
+        robot_name = setting["robot_name"]
+        if robot_name not in rpc.getRobotNames():
+            raise RuntimeError(f"Robot {robot_name} is not available")
+        robot = rpc.getRobotInterface(robot_name)
         motion = robot.getMotionControl()
         algorithm = robot.getRobotAlgorithm()
         config = robot.getRobotConfig()
-
-        qmin, qmax, physical_min, physical_max, active_min, active_max = (
-            read_joint_limits(config)
-        )
-
+        qmin, qmax, *_ = read_joint_limits(config)
         preflight_joint_path(waypoints, qmin, qmax)
-        tracking_samples, tracking_intervals = build_speed_timed_joint_samples(
-            algorithm, waypoints, tcp_velocity
-        )
-
-        current = read_state(robot)
-        print("Current robot mode:", current["mode"])
-        print("Current safety mode:", current["safety"])
-        print("Power ON:", current["power"])
-        print("Steady:", current["steady"])
-        print("Within safety limits:", current["within_limits"])
-        print("Collision:", current["collision"])
-
-        start_q = waypoints[0]
-        current_q = current["joints"]
-        start_delta_deg = [
-            math.degrees(start_q[j] - current_q[j])
-            for j in range(6)
-        ]
-
-        print("\nCurrent-to-first-waypoint delta [deg]:")
-        print([round(x, 3) for x in start_delta_deg])
-        print("First waypoint [deg]:")
-        print([round(math.degrees(x), 3) for x in start_q])
-
-        require_ready_for_motion(robot)
-
-        print("\nThe path remains joint-space data; FK is used only to calculate TCP timing.")
-        print(
-            "Before proceeding, verify the virtual robot, tool, workcell, "
-            "and joint winding shown above."
-        )
-
-        if max(abs(x) for x in start_delta_deg) > START_TOLERANCE_DEG:
-            if max(abs(x) for x in start_delta_deg) > 120.0:
-                print(
-                    "\nWARNING: at least one joint must move more than "
-                    "120 degrees. Check the displayed joint deltas and "
-                    "wrist/tool cable or hose clearance carefully."
-                )
-
-            if input(
-                "\nARCS will make the initial moveJoint approach to "
-                "the first JSON waypoint. Type MOVE to continue: "
-            ).strip() != "MOVE":
-                print("Cancelled; no motion command was sent.")
-                return 0
-
-            require_ready_for_motion(robot)
-            initial_acc, initial_speed, active_max_acc, active_max_speed = (
-                get_initial_move_limits(config)
-            )
-            speed_limits = list(config.getLimitJointMaxSpeeds())
-            acceleration_limits = list(config.getLimitJointMaxAccelerations())
-            print("\n========== INITIAL APPROACH LIMITS ==========")
-            print(f"Active joint speed limits [rad/s]: {speed_limits}")
-            print(f"Active joint acceleration limits [rad/s^2]: {acceleration_limits}")
-            print(
-                f"Initial approach ratios: speed={INITIAL_MOVE_VELOCITY_RATIO:.2f}, "
-                f"acceleration={INITIAL_MOVE_ACCEL_RATIO:.2f}"
-            )
-            print(
-                f"moveJoint scalar limits: speed={initial_speed:.6f} rad/s "
-                f"(active min {active_max_speed:.6f}), "
-                f"acceleration={initial_acc:.6f} rad/s^2 "
-                f"(active min {active_max_acc:.6f})"
-            )
-            print("============================================\n")
-
+        samples, intervals = build_speed_timed_joint_samples(algorithm, waypoints, tcp_velocity)
+        current = require_ready_for_motion(robot)
+        first = waypoints[0]
+        delta = [math.degrees(first[k] - current["joints"][k]) for k in range(6)]
+        if max(abs(x) for x in delta) > START_TOLERANCE_DEG:
+            acc, speed, _, _ = get_initial_move_limits(config)
             motion_command_in_progress = True
-            rc = motion.moveJoint(
-                start_q,
-                initial_acc,
-                initial_speed,
-                0.0,
-                0.0,
-            )
-            check_rc(rc, "Initial moveJoint")
-            wait_for_joint_target(
-                robot,
-                motion,
-                start_q,
-                START_MOVE_TIMEOUT_S,
-                "move to first joint waypoint",
-            )
+            check_rc(motion.moveJoint(first, acc, speed, 0.0, 0.0), "Initial moveJoint")
+            wait_for_joint_target(robot, motion, first, START_MOVE_TIMEOUT_S, "initial approach")
             motion_command_in_progress = False
-            print("First joint waypoint reached.")
-        else:
-            print("Robot is already at the first joint waypoint.")
+        atomic_write(args.phase_file, "INITIAL_APPROACH_COMPLETE")
+        atomic_write(args.ready_file, "READY")
+        print("READY: waiting for orchestrator trigger.")
+        while True:
+            trigger = read_marker(args.trigger_file)
+            if trigger.startswith("ABORT"):
+                raise RuntimeError("Painting aborted before trigger")
+            if trigger:
+                break
+            time.sleep(0.02)
 
-        require_ready_for_motion(robot)
-
-        if input(
-            "\nARCS will execute the complete JSON joint-space path. "
-            "Type EXECUTE to continue: "
-        ).strip() != "EXECUTE":
-            print("Cancelled; timed joint tracking was not executed.")
-            return 0
-
+        atomic_write(args.phase_file, "PAINTING")
         motion_command_in_progress = True
-        execute_timed_joint_tracking(
-            motion, tracking_samples, tracking_intervals
-        )
-
-        wait_for_joint_target(
-            robot,
-            motion,
-            tracking_samples[-1],
-            PATH_EXECUTION_TIMEOUT_S,
-            "timed joint tracking execution",
-        )
-
+        execute_timed_joint_tracking(motion, samples, intervals)
+        deadline = time.monotonic() + PATH_EXECUTION_TIMEOUT_S
+        settled_since = None
+        paused = False
+        while time.monotonic() < deadline:
+            if read_marker(args.stop_retry_file):
+                check_rc(motion.stopMove(True, True), "stopMove(STOP)")
+                atomic_write(args.stop_ack_file, "STOPPED")
+                raise RuntimeError("STOP requested")
+            if read_marker(args.pause_file) == "PAUSE" and not paused:
+                check_rc(motion.stopMove(True, True), "stopMove(PAUSE)")
+                pause_deadline = time.monotonic() + 30.0
+                while time.monotonic() < pause_deadline:
+                    state = read_state(robot)
+                    if state["collision"] or not state["within_limits"]:
+                        raise RuntimeError("Safety condition while pausing")
+                    if state["steady"]:
+                        break
+                    time.sleep(POLL_PERIOD_S)
+                else:
+                    raise TimeoutError("ARCS did not reach standstill for PAUSE")
+                atomic_write(args.pause_ack_file, "PAUSED")
+                atomic_write(args.phase_file, "PAUSED")
+                paused = True
+            if paused and read_marker(args.resume_file) == "RESUME":
+                check_rc(motion.startMove(), "startMove(RESUME)")
+                atomic_write(args.pause_ack_file, "RESUMED")
+                atomic_write(args.phase_file, "PAINTING")
+                paused = False
+                settled_since = None
+            state = read_state(robot)
+            if state["collision"] or not state["within_limits"]:
+                raise RuntimeError("Safety condition during painting")
+            errors = [abs(state["joints"][k] - samples[-1][k]) for k in range(6)]
+            settled = state["steady"] and queue_is_empty(motion) and max(errors) <= math.radians(END_TOLERANCE_DEG)
+            if settled and not paused:
+                if settled_since is None:
+                    settled_since = time.monotonic()
+                elif time.monotonic() - settled_since >= SETTLE_TIME_S:
+                    break
+            else:
+                settled_since = None
+            time.sleep(POLL_PERIOD_S)
+        else:
+            raise TimeoutError("Timed joint tracking execution timed out")
         path_completed = True
         motion_command_in_progress = False
-
-        print("\nJOINT PATH EXECUTION COMPLETED.")
-        print("Final joint positions [deg]:")
-        final_q = read_state(robot)["joints"]
-        print([round(math.degrees(x), 3) for x in final_q])
-
+        atomic_write(args.phase_file, "COMPLETED")
         return 0
-
     except Exception as exc:
-        print(
-            f"\nJOINT PATH ERROR: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-        )
+        atomic_write(args.phase_file, "FAILED")
+        print(f"JOINT PATH ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
         if motion_command_in_progress and not path_completed:
-            print(
-                "Motion completion is unconfirmed. Do not send another "
-                "motion command. Inspect ARCS safety and joint state first.",
-                file=sys.stderr,
-            )
+            print("Motion completion is unconfirmed; inspect ARCS state.", file=sys.stderr)
         return 1
-
     finally:
         if connected:
             try:
                 rpc.disconnect()
-                print("ARCS RPC disconnected.")
             except Exception as exc:
                 print("RPC disconnect warning:", exc)
 
