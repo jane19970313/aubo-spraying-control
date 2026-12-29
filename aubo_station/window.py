@@ -828,6 +828,8 @@ class OperatorHMI(QMainWindow):
         self.start_button.setText("START")
         if state == "PAUSING":
             self.stop_button.setText("PAUSING...")
+        elif state == "RESUMING":
+            self.stop_button.setText("RESUMING...")
         elif state == "PAUSED":
             self.stop_button.setText("RESUME")
         elif state == "PAUSE_FAILED":
@@ -877,7 +879,7 @@ class OperatorHMI(QMainWindow):
         normalized = str(state).upper()
         previous = self._operation_state
         if normalized in (
-            "READY", "RUNNING", "PAUSING", "PAUSED", "PAUSE_FAILED",
+            "READY", "RUNNING", "PAUSING", "PAUSED", "RESUMING", "PAUSE_FAILED",
             "RESETTING", "RESET_FAILED",
         ):
             self._operation_state = normalized
