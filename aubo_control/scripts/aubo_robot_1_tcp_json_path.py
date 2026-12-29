@@ -413,12 +413,19 @@ def handle_pause_request(motion, robot, args):
         time.sleep(0.02)
 
 
-def wait_for_joint_target(robot, motion, target, timeout_s, phase):
+def wait_for_joint_target(robot, motion, target, timeout_s, phase, args):
     deadline = time.monotonic() + timeout_s
     settled_since = None
     last = None
 
     while time.monotonic() < deadline:
+        pause_started = time.monotonic()
+        pause_result = handle_pause_request(motion, robot, args)
+        if pause_result == "RESET_CLEARED":
+            return "RESET_CLEARED"
+        if pause_result == "RESUMED":
+            deadline += time.monotonic() - pause_started
+
         sample = read_state(robot)
         last = sample
 
@@ -637,10 +644,20 @@ def main():
         first = waypoints[0]
         delta = [math.degrees(first[k] - current["joints"][k]) for k in range(6)]
         if max(abs(x) for x in delta) > START_TOLERANCE_DEG:
+            pause_result = handle_pause_request(motion, robot, args)
+            if pause_result == "RESET_CLEARED":
+                return 0
+
             acc, speed, _, _ = get_initial_move_limits(config)
+            atomic_write(args.phase_file, "INITIAL_APPROACH_EXECUTING")
             motion_command_in_progress = True
             check_rc(motion.moveJoint(first, acc, speed, 0.0, 0.0), "Initial moveJoint")
-            wait_for_joint_target(robot, motion, first, START_MOVE_TIMEOUT_S, "initial approach")
+            approach_result = wait_for_joint_target(
+                robot, motion, first, START_MOVE_TIMEOUT_S, "initial approach", args
+            )
+            if approach_result == "RESET_CLEARED":
+                motion_command_in_progress = False
+                return 0
             motion_command_in_progress = False
         atomic_write(args.phase_file, "INITIAL_APPROACH_COMPLETE")
         atomic_write(args.ready_file, "READY")
