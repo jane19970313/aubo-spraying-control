@@ -302,6 +302,113 @@ def queue_is_empty(motion):
     )
 
 
+def wait_for_pause_standstill(robot, timeout_s=30.0):
+    """Confirm physical joint positions remain stable before acknowledging PAUSE."""
+    deadline = time.monotonic() + timeout_s
+    previous_joints = None
+    stable_since = None
+    tolerance = math.radians(0.05)
+
+    while time.monotonic() < deadline:
+        state = read_state(robot)
+        if state["collision"] or not state["within_limits"]:
+            raise RuntimeError("Safety condition detected while pausing")
+
+        joints = state["joints"]
+        now = time.monotonic()
+        if previous_joints is not None:
+            max_delta = max(
+                abs(joints[index] - previous_joints[index])
+                for index in range(6)
+            )
+            if max_delta <= tolerance:
+                if stable_since is None:
+                    stable_since = now
+                elif now - stable_since >= 0.4:
+                    print(
+                        "PAUSE standstill confirmed; "
+                        f"ARCS steady={state['steady']}, "
+                        f"max joint delta={math.degrees(max_delta):.5f} deg"
+                    )
+                    return state
+            else:
+                stable_since = None
+
+        previous_joints = joints
+        time.sleep(POLL_PERIOD_S)
+
+    raise TimeoutError("ARCS did not reach confirmed joint standstill for PAUSE")
+
+
+def clear_paused_motion_path(motion):
+    """Discard the preserved trackJoint path before RESET/HOME."""
+    if not hasattr(motion, "clearPath"):
+        raise RuntimeError("ARCS MotionControl has no clearPath method")
+
+    check_rc(motion.clearPath(), "clearPath(RESET)")
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        instruction_queue = motion.getQueueSize()
+        trajectory_queue = motion.getTrajectoryQueueSize()
+        if instruction_queue == 0 and trajectory_queue == 0:
+            print("RESET path clear confirmed; ARCS motion queues are empty.")
+            return
+        time.sleep(POLL_PERIOD_S)
+
+    raise TimeoutError(
+        "clearPath returned success, but ARCS motion queues did not become empty "
+        f"(instruction={motion.getQueueSize()}, "
+        f"trajectory={motion.getTrajectoryQueueSize()})"
+    )
+
+
+def handle_stop_request(motion, args):
+    check_rc(motion.stopMove(True, True), "stopMove(STOP)")
+    atomic_write(args.stop_ack_file, "STOPPED")
+    atomic_write(args.phase_file, "STOPPED")
+    raise RuntimeError("STOP requested")
+
+
+def handle_pause_request(motion, robot, args):
+    if read_marker(args.pause_file) != "PAUSE":
+        return None
+
+    check_rc(motion.stopMove(True, True), "stopMove(PAUSE)")
+    wait_for_pause_standstill(robot)
+    atomic_write(args.pause_ack_file, "PAUSED")
+    atomic_write(args.phase_file, "PAUSED")
+    print("PAUSED: waiting for RESUME or RESET.")
+
+    while True:
+        if read_marker(args.stop_retry_file):
+            handle_stop_request(motion, args)
+
+        if read_marker(args.reset_file) == "RESET":
+            clear_paused_motion_path(motion)
+            atomic_write(args.reset_ack_file, "RESET_CLEARED")
+            atomic_write(args.phase_file, "RESET_CLEARED")
+            print("RESET_CLEARED: previous trackJoint path discarded.")
+            return "RESET_CLEARED"
+
+        if read_marker(args.resume_file) == "RESUME":
+            try:
+                check_rc(motion.startMove(), "startMove(RESUME)")
+            except Exception:
+                atomic_write(args.phase_file, "RESUME_FAILED")
+                raise
+            atomic_write(args.pause_ack_file, "RESUMED")
+            atomic_write(args.phase_file, "PAINTING")
+            for marker_path in (args.pause_file, args.resume_file):
+                try:
+                    Path(marker_path).unlink()
+                except FileNotFoundError:
+                    pass
+            print("RESUMED: continuing the preserved ARCS path and remaining samples.")
+            return "RESUMED"
+
+        time.sleep(0.02)
+
+
 def wait_for_joint_target(robot, motion, target, timeout_s, phase):
     deadline = time.monotonic() + timeout_s
     settled_since = None
@@ -449,7 +556,7 @@ def build_speed_timed_joint_samples(algorithm, waypoints, tcp_velocity):
     return samples, intervals
 
 
-def execute_timed_joint_tracking(motion, samples, intervals):
+def execute_timed_joint_tracking(motion, robot, samples, intervals, args):
     if not hasattr(motion, "trackJoint"):
         raise RuntimeError("pyaubo_sdk MotionControl has no trackJoint method")
 
@@ -458,6 +565,13 @@ def execute_timed_joint_tracking(motion, samples, intervals):
 
     print(f"Streaming {len(samples) - 1} timed joint tracking samples...")
     for index in range(1, len(samples)):
+        if read_marker(args.stop_retry_file):
+            handle_stop_request(motion, args)
+
+        pause_result = handle_pause_request(motion, robot, args)
+        if pause_result == "RESET_CLEARED":
+            return pause_result
+
         rc = motion.trackJoint(
             samples[index],
             intervals[index - 1],
@@ -467,6 +581,7 @@ def execute_timed_joint_tracking(motion, samples, intervals):
         check_rc(rc, f"trackJoint sample {index}/{len(samples) - 1}")
 
     print("All timed joint tracking samples submitted.")
+    return "COMPLETED"
 
 def atomic_write(path, value):
     path = Path(path)
@@ -487,7 +602,7 @@ def main():
     parser = argparse.ArgumentParser(description="AUBO Robot 1 trajectory controller")
     for name in ("csv", "ready-file", "trigger-file", "stop-ack-file",
                  "stop-retry-file", "phase-file", "pause-file", "resume-file",
-                 "pause-ack-file"):
+                 "pause-ack-file", "reset-file", "reset-ack-file"):
         parser.add_argument("--" + name, required=True)
     args = parser.parse_args()
     csv_path = Path(args.csv).expanduser().resolve()
@@ -527,6 +642,13 @@ def main():
         atomic_write(args.ready_file, "READY")
         print("READY: waiting for orchestrator trigger.")
         while True:
+            if read_marker(args.stop_retry_file):
+                handle_stop_request(motion, args)
+            pause_result = handle_pause_request(motion, robot, args)
+            if pause_result == "RESET_CLEARED":
+                motion_command_in_progress = False
+                return 0
+
             trigger = read_marker(args.trigger_file)
             if trigger.startswith("ABORT"):
                 raise RuntimeError("Painting aborted before trigger")
@@ -536,42 +658,30 @@ def main():
 
         atomic_write(args.phase_file, "PAINTING")
         motion_command_in_progress = True
-        execute_timed_joint_tracking(motion, samples, intervals)
+        tracking_result = execute_timed_joint_tracking(
+            motion, robot, samples, intervals, args
+        )
+        if tracking_result == "RESET_CLEARED":
+            motion_command_in_progress = False
+            return 0
+
         deadline = time.monotonic() + PATH_EXECUTION_TIMEOUT_S
         settled_since = None
-        paused = False
         while time.monotonic() < deadline:
             if read_marker(args.stop_retry_file):
-                check_rc(motion.stopMove(True, True), "stopMove(STOP)")
-                atomic_write(args.stop_ack_file, "STOPPED")
-                raise RuntimeError("STOP requested")
-            if read_marker(args.pause_file) == "PAUSE" and not paused:
-                check_rc(motion.stopMove(True, True), "stopMove(PAUSE)")
-                pause_deadline = time.monotonic() + 30.0
-                while time.monotonic() < pause_deadline:
-                    state = read_state(robot)
-                    if state["collision"] or not state["within_limits"]:
-                        raise RuntimeError("Safety condition while pausing")
-                    if state["steady"]:
-                        break
-                    time.sleep(POLL_PERIOD_S)
-                else:
-                    raise TimeoutError("ARCS did not reach standstill for PAUSE")
-                atomic_write(args.pause_ack_file, "PAUSED")
-                atomic_write(args.phase_file, "PAUSED")
-                paused = True
-            if paused and read_marker(args.resume_file) == "RESUME":
-                check_rc(motion.startMove(), "startMove(RESUME)")
-                atomic_write(args.pause_ack_file, "RESUMED")
-                atomic_write(args.phase_file, "PAINTING")
-                paused = False
-                settled_since = None
+                handle_stop_request(motion, args)
+
+            pause_result = handle_pause_request(motion, robot, args)
+            if pause_result == "RESET_CLEARED":
+                motion_command_in_progress = False
+                return 0
+
             state = read_state(robot)
             if state["collision"] or not state["within_limits"]:
                 raise RuntimeError("Safety condition during painting")
             errors = [abs(state["joints"][k] - samples[-1][k]) for k in range(6)]
             settled = state["steady"] and queue_is_empty(motion) and max(errors) <= math.radians(END_TOLERANCE_DEG)
-            if settled and not paused:
+            if settled:
                 if settled_since is None:
                     settled_since = time.monotonic()
                 elif time.monotonic() - settled_since >= SETTLE_TIME_S:
