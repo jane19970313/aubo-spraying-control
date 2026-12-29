@@ -820,9 +820,13 @@ class OperatorHMI(QMainWindow):
             environment_ready and state == "READY" and operation_safe
         )
         self.stop_button.setEnabled(state in ("RUNNING", "PAUSED", "PAUSE_FAILED"))
+        robot_control_ready = (
+            bool(self._motion_ready)
+            and all(self._motion_ready.values())
+        )
         self.reset_button.setEnabled(
             state in ("PAUSED", "PAUSE_FAILED", "RESET_FAILED")
-            or (state == "READY" and self._environment_ready)
+            or (state == "READY" and robot_control_ready and operation_safe)
         )
 
         self.start_button.setText("START")
@@ -869,11 +873,19 @@ class OperatorHMI(QMainWindow):
             if state == "RUNNING"
             else "PAUSE is available only while painting is active."
         )
-        self.reset_button.setToolTip(
-            "Return all active robots to HOME, then clear the saved task state."
-            if state in ("READY", "PAUSED", "PAUSE_FAILED", "RESET_FAILED")
-            else "RESET is unavailable while robot operation is active."
-        )
+        if state in ("PAUSED", "PAUSE_FAILED", "RESET_FAILED"):
+            reset_reason = "Return all active robots to HOME after confirming ARCS stop and clearing the previous path."
+        elif state == "READY" and not robot_control_ready:
+            pending = "; ".join(
+                "Robot {}: {}".format(number, self._motion_ready_messages[number])
+                for number in ACTIVE_ROBOTS if not self._motion_ready.get(number, False)
+            )
+            reset_reason = "RESET is waiting for robot motion control readiness. " + pending
+        elif state == "READY":
+            reset_reason = "Return all active robots to HOME. RESET is available before START."
+        else:
+            reset_reason = "RESET is unavailable while robot operation is active."
+        self.reset_button.setToolTip(reset_reason)
 
     def set_operation_state(self, state, message=""):
         normalized = str(state).upper()
