@@ -135,14 +135,10 @@ def load_joint_json(path):
                 f"index {index}={times[index]}s"
             )
 
-    try:
-        tcp_velocity = float(group["velocity"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(f"Invalid or missing group velocity: {exc}") from exc
-    if not math.isfinite(tcp_velocity) or tcp_velocity <= 0.0:
-        raise ValueError("Group TCP velocity must be a positive finite value in m/s")
+    if times[-1] <= 0.0:
+        raise ValueError("Final time_s value must be greater than zero")
 
-    return waypoints, times, tcp_velocity
+    return waypoints, times
 
 
 
@@ -496,12 +492,13 @@ def tcp_position_distance(a, b):
     return math.sqrt(sum((a[index] - b[index]) ** 2 for index in range(3)))
 
 
-def build_tcp_speed_path_samples(algorithm, waypoints, times, tcp_velocity):
+def build_tcp_time_path_samples(algorithm, waypoints, times):
     """
-    Reparameterize the joint path offline by TCP translation arc length.
+    Reparameterize the joint path by TCP translation arc length.
 
-    Equal TCP-distance samples are then placed into a joint-space PathBuffer.
-    The target total duration is TCP arc length / JSON painting velocity.
+    Equal TCP-distance samples are placed into a joint-space PathBuffer so
+    the complete path is traversed at an approximately constant TCP speed.
+    The total duration is taken directly from the final JSON time_s value.
     """
     poses = []
     for index, joints in enumerate(waypoints):
@@ -524,10 +521,10 @@ def build_tcp_speed_path_samples(algorithm, waypoints, times, tcp_velocity):
         raise RuntimeError("TCP translation path length is zero or invalid")
 
     min_sample_period = 0.01
-    duration = total_length / tcp_velocity
-    if duration < 2.0 * min_sample_period:
+    duration = times[-1]
+    if not math.isfinite(duration) or duration < 2.0 * min_sample_period:
         raise RuntimeError(
-            f"TCP path duration {duration:.6f}s is too short for "
+            f"Final JSON time_s value {duration:.6f}s is too short for "
             f"Joint B-spline's minimum 10ms sample interval"
         )
 
@@ -563,19 +560,16 @@ def build_tcp_speed_path_samples(algorithm, waypoints, times, tcp_velocity):
     actual_sample_period = duration / interval_count
     eval_time = sample_count * actual_sample_period
     print("\n========== TCP-SPEED PATH BUFFER ==========")
-    print(f"JSON target TCP painting speed: {tcp_velocity:.6f} m/s")
+    print(f"JSON final time_s (total path duration): {duration:.3f} s")
     print(f"FK TCP translation length: {total_length:.4f} m")
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"PathBuffer joint waypoints: {len(samples)}")
-    json_duration = times[-1] - times[0]
-    print(f"Target TCP duration (TCP length / speed): {duration:.3f} s")
+    print(f"Target constant-speed duration: {duration:.3f} s")
     print(f"ARCS type-3 pathBufferEval t: {eval_time:.3f} s")
-    print(f"JSON time_s duration: {json_duration:.3f} s")
-    print(f"Duration difference: {duration - json_duration:+.3f} s")
     print(f"TCP distance per sample: {total_length / interval_count:.6f} m")
     print(f"Equivalent sample period: {actual_sample_period:.6f} s (minimum 0.010000 s)")
     print("PathBuffer type: 3 (Joint B-spline)")
-    print("TCP speed is feed-forward arc-length parameterization, not feedback correction.")
+    print("TCP speed is determined by FK arc length / final time_s; JSON velocity is ignored.")
     print("===========================================\n")
     return samples, eval_time
 
@@ -703,7 +697,7 @@ def main():
     motion_command_in_progress = False
     path_completed = False
     try:
-        waypoints, times, tcp_velocity = load_joint_json(json_path)
+        waypoints, times = load_joint_json(json_path)
         rpc.setRequestTimeout(REQUEST_TIMEOUT_MS)
         rc = rpc.connect(setting["host"], int(setting["port"]))
         check_rc(rc, "RPC connect")
@@ -718,8 +712,8 @@ def main():
         qmin, qmax, *_ = read_joint_limits(config)
         preflight_joint_path(waypoints, qmin, qmax)
         algorithm = robot.getRobotAlgorithm()
-        samples, path_duration = build_tcp_speed_path_samples(
-            algorithm, waypoints, times, tcp_velocity
+        samples, path_duration = build_tcp_time_path_samples(
+            algorithm, waypoints, times
         )
         path_buffer_name = prepare_path_buffer(motion, samples, path_duration, config)
         current = require_ready_for_motion(robot)
