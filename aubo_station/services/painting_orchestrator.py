@@ -272,6 +272,29 @@ class PaintingOrchestrator(QObject):
             self.state_changed.emit("RESET_FAILED", f"ROS workspace setup not found: {self.SETUP_FILE}")
             return False
 
+        if self._state == "RESET_FAILED":
+            unresolved = [
+                robot for robot, current in self._current.items()
+                if current is not None and not (
+                    current["process"].poll() == 0
+                    and self._read_marker(current.get("reset_ack_file")) == "RESET_CLEARED"
+                )
+            ]
+            if unresolved:
+                self._set_state(
+                    "RESET_FAILED",
+                    f"RESET retry blocked because ARCS path clearing remains unconfirmed "
+                    f"for robot(s): {tuple(unresolved)}. Do not launch HOME.",
+                )
+                return False
+            for robot, current in self._current.items():
+                if current is not None:
+                    if not current.get("log_closed"):
+                        current["log"].close()
+                        current["log_closed"] = True
+                    self._cleanup_task_files(current)
+                    self._current[robot] = None
+
         scripts = {}
         for robot in ACTIVE_ROBOTS:
             script_name = ROBOT_RESET_SCRIPTS.get(robot)
