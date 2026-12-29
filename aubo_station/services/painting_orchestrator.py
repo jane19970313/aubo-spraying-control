@@ -304,7 +304,7 @@ class PaintingOrchestrator(QObject):
                     )
                     return False
                 try:
-                    current["reset_file"].write_text("RESET\\n", encoding="utf-8")
+                    current["reset_file"].write_text("RESET\n", encoding="utf-8")
                     self._reset_waiting_controllers.add(robot)
                     self._write_log(
                         "ROBOT_RESET_CLEAR_REQUESTED",
