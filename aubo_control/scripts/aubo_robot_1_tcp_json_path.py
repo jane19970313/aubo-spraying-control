@@ -8,13 +8,13 @@ Input:
 
 Safety design:
     - Preserves the original connection, state, limit, and confirmation flow.
-    - Uses FK-derived TCP arc length to time the joint tracking samples.
+    - Uses JSON time_s differences as exact trackJoint waypoint intervals.
     - Reads physical and active joint limits from ARCS.
     - Checks every waypoint and adjacent waypoint jump.
     - Uses JSON joint values directly; no additional J6 winding offset.
     - Streams timed joint samples through ARCS trackJoint.
     - Requires MOVE for initial approach and EXECUTE for path motion.
-    - Reads the group's 'velocity' and 'joints' fields; other fields are ignored.
+    - Reads the group's 'time_s' and 'joints' fields; other fields are ignored.
     - No safety settings or limits are modified.
 """
 
@@ -44,9 +44,7 @@ USERNAME = "aubo"
 REQUEST_TIMEOUT_MS = 120000
 
 JSON_PATH = Path(__file__).with_name("F_side_AT4.csv.joints.json")
-# trackJoint consumes timed joint samples. The target TCP feed is read
-# from the JSON group velocity in m/s.
-TRACK_SAMPLE_PERIOD_S = 0.01
+# trackJoint intervals are taken directly from adjacent JSON time_s values.
 TRACK_SMOOTH_SCALE = 0.5
 TRACK_DELAY_SCALE = 1.0
 
@@ -90,12 +88,19 @@ def load_joint_json(path):
     if not isinstance(group, dict):
         raise ValueError("JSON robot group must be an object")
 
-    try:
-        tcp_velocity = float(group["velocity"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(f"Invalid or missing group velocity: {exc}") from exc
-    if not math.isfinite(tcp_velocity) or tcp_velocity <= 0.0:
-        raise ValueError("Group TCP velocity must be a positive finite value in m/s")
+    raw_times = group.get("time_s")
+    if not isinstance(raw_times, list):
+        raise ValueError("JSON robot group has no 'time_s' array")
+
+    times = []
+    for row_number, value in enumerate(raw_times, start=1):
+        try:
+            timestamp = float(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid time_s value at waypoint {row_number}: {exc}") from exc
+        if not math.isfinite(timestamp):
+            raise ValueError(f"Non-finite time_s value at waypoint {row_number}")
+        times.append(timestamp)
 
     raw_waypoints = group.get("joints")
     if not isinstance(raw_waypoints, list):
@@ -119,8 +124,20 @@ def load_joint_json(path):
 
     if len(waypoints) < 3:
         raise ValueError("Joint tracking path requires at least 3 waypoints")
+    if len(times) != len(waypoints):
+        raise ValueError(
+            f"time_s/joints length mismatch: {len(times)} != {len(waypoints)}"
+        )
 
-    return waypoints, tcp_velocity
+    for index in range(1, len(times)):
+        if times[index] <= times[index - 1]:
+            raise ValueError(
+                f"time_s must be strictly increasing: "
+                f"index {index - 1}={times[index - 1]}s, "
+                f"index {index}={times[index]}s"
+            )
+
+    return waypoints, times
 
 
 
@@ -470,101 +487,36 @@ def wait_for_joint_target(robot, motion, target, timeout_s, phase, args):
     )
 
 
-def tcp_position_distance(a, b):
-    return math.sqrt(sum((a[i] - b[i]) ** 2 for i in range(3)))
-
-
-def fk_tcp_path(algorithm, waypoints):
-    poses = []
-    for index, q in enumerate(waypoints):
-        pose, error = algorithm.forwardKinematics(q)
-        if error != 0:
-            raise RuntimeError(
-                f"Forward kinematics failed at waypoint {index}: {error}"
-            )
-        pose = list(pose)
-        if len(pose) != 6 or not all(math.isfinite(x) for x in pose):
-            raise RuntimeError(f"Invalid FK TCP pose at waypoint {index}")
-        poses.append(pose)
-    return poses
-
-
-def build_speed_timed_joint_samples(algorithm, waypoints, tcp_velocity):
+def build_time_s_joint_samples(waypoints, times):
     """
-    Resample the original joint path by FK-derived TCP translation distance.
+    Use each JSON waypoint's absolute arrival timestamp to derive trackJoint intervals.
 
-    Each tracking interval represents approximately:
-        TCP distance / requested TCP feed speed.
-    The 10 ms minimum sample period follows the ARCS tracking example.
+    The first waypoint is the time origin. Every following waypoint is sent
+    with the exact difference between its timestamp and the previous one.
     """
-    original_poses = fk_tcp_path(algorithm, waypoints)
+    if len(waypoints) != len(times):
+        raise ValueError("time_s/joints length mismatch")
+    if len(waypoints) < 2:
+        raise ValueError("Joint tracking path requires at least 2 waypoints")
 
-    cumulative = [0.0]
-    for i in range(1, len(original_poses)):
-        segment = tcp_position_distance(original_poses[i - 1], original_poses[i])
-        cumulative.append(cumulative[-1] + segment)
+    intervals = [
+        times[index] - times[index - 1]
+        for index in range(1, len(times))
+    ]
+    if any(not math.isfinite(dt) or dt <= 0.0 for dt in intervals):
+        raise ValueError("All trackJoint intervals must be positive and finite")
 
-    total_length = cumulative[-1]
-    if total_length <= 1e-9:
-        raise RuntimeError("TCP translation path length is zero")
-
-    target_step = tcp_velocity * TRACK_SAMPLE_PERIOD_S
-    sample_distances = [0.0]
-    distance = target_step
-    while distance < total_length:
-        sample_distances.append(distance)
-        distance += target_step
-    if total_length - sample_distances[-1] > 1e-9:
-        sample_distances.append(total_length)
-
-    samples = []
-    segment_index = 1
-    for target_distance in sample_distances:
-        while (segment_index < len(cumulative) - 1
-               and cumulative[segment_index] < target_distance):
-            segment_index += 1
-
-        start_distance = cumulative[segment_index - 1]
-        end_distance = cumulative[segment_index]
-        span = end_distance - start_distance
-        ratio = 0.0 if span <= 1e-12 else (
-            (target_distance - start_distance) / span
-        )
-        q0 = waypoints[segment_index - 1]
-        q1 = waypoints[segment_index]
-        q = [q0[j] + ratio * (q1[j] - q0[j]) for j in range(6)]
-        samples.append(q)
-
-    sample_poses = fk_tcp_path(algorithm, samples)
-    intervals = []
-    actual_steps = []
-    for i in range(1, len(sample_poses)):
-        step = tcp_position_distance(sample_poses[i - 1], sample_poses[i])
-        actual_steps.append(step)
-        intervals.append(max(TRACK_SAMPLE_PERIOD_S, step / tcp_velocity))
-
-    if not intervals:
-        raise RuntimeError("No timed tracking intervals were generated")
-
-    estimated_duration = sum(intervals)
-    estimated_average_speed = total_length / estimated_duration
-
-    print("\n========== TCP SPEED TIMING ==========")
-    print(f"JSON group TCP velocity: {tcp_velocity:.9f} m/s")
-    print(f"FK TCP translation length: {total_length:.4f} m")
+    duration = times[-1] - times[0]
+    print("\\n========== JSON TIME_S TIMING ==========")
     print(f"Original joint waypoints: {len(waypoints)}")
-    print(f"Time-resampled joint samples: {len(samples)}")
-    print(f"Tracking sample period minimum: {TRACK_SAMPLE_PERIOD_S:.3f} s")
-    print(f"Estimated execution duration: {estimated_duration:.2f} s")
-    print(f"Estimated average TCP feed: {estimated_average_speed:.6f} m/s")
-    print(
-        "Note: start/end acceleration and geometric corners can reduce "
-        "instantaneous TCP speed; this is a timed feed target, not a "
-        "claim of mathematically constant measured speed."
-    )
-    print("======================================\n")
-
-    return samples, intervals
+    print(f"JSON time_s start: {times[0]:.6f} s")
+    print(f"JSON time_s end: {times[-1]:.6f} s")
+    print(f"Trajectory duration: {duration:.6f} s")
+    print(f"trackJoint intervals: {len(intervals)}")
+    print(f"Interval range: {min(intervals):.6f} - {max(intervals):.6f} s")
+    print("No FK calculation or waypoint resampling is performed.")
+    print("========================================\\n")
+    return waypoints, intervals
 
 
 def execute_timed_joint_tracking(motion, robot, samples, intervals, args):
@@ -624,7 +576,7 @@ def main():
     motion_command_in_progress = False
     path_completed = False
     try:
-        waypoints, tcp_velocity = load_joint_json(json_path)
+        waypoints, times = load_joint_json(json_path)
         rpc.setRequestTimeout(REQUEST_TIMEOUT_MS)
         rc = rpc.connect(setting["host"], int(setting["port"]))
         check_rc(rc, "RPC connect")
@@ -635,11 +587,10 @@ def main():
             raise RuntimeError(f"Robot {robot_name} is not available")
         robot = rpc.getRobotInterface(robot_name)
         motion = robot.getMotionControl()
-        algorithm = robot.getRobotAlgorithm()
         config = robot.getRobotConfig()
         qmin, qmax, *_ = read_joint_limits(config)
         preflight_joint_path(waypoints, qmin, qmax)
-        samples, intervals = build_speed_timed_joint_samples(algorithm, waypoints, tcp_velocity)
+        samples, intervals = build_time_s_joint_samples(waypoints, times)
         current = require_ready_for_motion(robot)
         first = waypoints[0]
         delta = [math.degrees(first[k] - current["joints"][k]) for k in range(6)]
