@@ -12,9 +12,9 @@ Safety design:
     - Reads physical and active joint limits from ARCS.
     - Checks every waypoint and adjacent waypoint jump.
     - Uses JSON joint values directly; no additional J6 winding offset.
-    - Streams timed joint samples through ARCS trackJoint.
+    - Preloads a complete ARCS PathBuffer and executes it with movePathBuffer.
     - Requires MOVE for initial approach and EXECUTE for path motion.
-    - Reads the group's 'time_s' and 'joints' fields; other fields are ignored.
+    - Reads the group's 'time_s', 'velocity', and 'joints' fields.
     - No safety settings or limits are modified.
 """
 
@@ -137,7 +137,14 @@ def load_joint_json(path):
                 f"index {index}={times[index]}s"
             )
 
-    return waypoints, times
+    try:
+        tcp_velocity = float(group["velocity"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid or missing group velocity: {exc}") from exc
+    if not math.isfinite(tcp_velocity) or tcp_velocity <= 0.0:
+        raise ValueError("Group TCP velocity must be a positive finite value in m/s")
+
+    return waypoints, times, tcp_velocity
 
 
 
@@ -487,47 +494,113 @@ def wait_for_joint_target(robot, motion, target, timeout_s, phase, args):
     )
 
 
-def build_time_s_joint_samples(waypoints, times):
-    """
-    Use each JSON waypoint's absolute arrival timestamp to derive trackJoint intervals.
-
-    The first waypoint is the time origin. Every following waypoint is sent
-    with the exact difference between its timestamp and the previous one.
-    """
+def build_path_buffer_samples(waypoints, times):
+    """Resample the timestamped joint path offline to a uniform 10 ms grid."""
     if len(waypoints) != len(times):
         raise ValueError("time_s/joints length mismatch")
-    if len(waypoints) < 2:
-        raise ValueError("Joint tracking path requires at least 2 waypoints")
-
-    intervals = [
-        times[index] - times[index - 1]
-        for index in range(1, len(times))
-    ]
-    if any(not math.isfinite(dt) or dt <= 0.0 for dt in intervals):
-        raise ValueError("All trackJoint intervals must be positive and finite")
+    if len(waypoints) < 3:
+        raise ValueError("Joint path requires at least 3 waypoints")
 
     duration = times[-1] - times[0]
-    print("\n========== JSON TIME_S TIMING ==========")
+    if not math.isfinite(duration) or duration <= 0.0:
+        raise ValueError("Invalid trajectory duration from time_s")
+
+    interval_count = max(2, int(math.ceil(duration / 0.01)))
+    sample_count = interval_count + 1
+    sample_times = [
+        times[0] + duration * index / interval_count
+        for index in range(sample_count)
+    ]
+
+    samples = []
+    source_index = 1
+    for target_time in sample_times:
+        while source_index < len(times) - 1 and times[source_index] < target_time:
+            source_index += 1
+        t0 = times[source_index - 1]
+        t1 = times[source_index]
+        ratio = (target_time - t0) / (t1 - t0)
+        q0 = waypoints[source_index - 1]
+        q1 = waypoints[source_index]
+        samples.append([
+            q0[joint] + ratio * (q1[joint] - q0[joint])
+            for joint in range(6)
+        ])
+
+    sample_period = duration / interval_count
+    print("\n========== PATH BUFFER TIMING ==========")
     print(f"Original joint waypoints: {len(waypoints)}")
-    print(f"JSON time_s start: {times[0]:.6f} s")
-    print(f"JSON time_s end: {times[-1]:.6f} s")
-    print(f"Trajectory duration: {duration:.6f} s")
-    print(f"trackJoint intervals: {len(intervals)}")
-    print(f"Interval range: {min(intervals):.6f} - {max(intervals):.6f} s")
-    print("No FK calculation or waypoint resampling is performed.")
+    print(f"PathBuffer joint waypoints: {len(samples)}")
+    print(f"JSON time_s duration: {duration:.6f} s")
+    print(f"Uniform PathBuffer sample period: {sample_period:.6f} s")
+    print("PathBuffer type: 5 (PathBuffer_JointBSpline)")
     print("========================================\n")
-    return waypoints, intervals
+    return samples, duration
 
 
-def execute_timed_joint_tracking(motion, robot, samples, intervals, args):
-    if not hasattr(motion, "trackJoint"):
-        raise RuntimeError("pyaubo_sdk MotionControl has no trackJoint method")
+def prepare_path_buffer(motion, samples, duration, config):
+    """Allocate, fill, evaluate and validate a complete ARCS path buffer."""
+    name = "painting_path"
+    if not hasattr(motion, "pathBufferAlloc"):
+        raise RuntimeError("ARCS MotionControl has no pathBufferAlloc method")
 
-    if len(samples) != len(intervals) + 1:
-        raise RuntimeError("Tracking sample/interval count mismatch")
+    try:
+        motion.pathBufferFree(name)
+    except Exception:
+        pass
 
-    print(f"Streaming {len(samples) - 1} timed joint tracking samples...")
-    for index in range(1, len(samples)):
+    check_rc(motion.pathBufferAlloc(name, 5, len(samples)), "pathBufferAlloc")
+    try:
+        batch_size = 100
+        for offset in range(0, len(samples), batch_size):
+            batch = samples[offset:offset + batch_size]
+            check_rc(
+                motion.pathBufferAppend(name, batch),
+                f"pathBufferAppend {offset}:{offset + len(batch)}",
+            )
+
+        acceleration_limits = list(config.getLimitJointMaxAccelerations())
+        speed_limits = list(config.getLimitJointMaxSpeeds())
+        if len(acceleration_limits) != 6 or len(speed_limits) != 6:
+            raise RuntimeError("Expected six active joint speed/acceleration limits")
+        if not all(math.isfinite(x) and x > 0.0
+                   for x in acceleration_limits + speed_limits):
+            raise RuntimeError("ARCS returned invalid active joint limits")
+
+        check_rc(
+            motion.pathBufferEval(name, acceleration_limits, speed_limits, duration),
+            "pathBufferEval",
+        )
+
+        deadline = time.monotonic() + 120.0
+        while time.monotonic() < deadline:
+            if motion.pathBufferValid(name):
+                print(
+                    f"PathBuffer READY: {len(samples)} points, "
+                    f"duration={duration:.3f}s"
+                )
+                return name
+            time.sleep(0.01)
+
+        raise TimeoutError("ARCS PathBuffer did not become valid within 120 seconds")
+    except Exception:
+        try:
+            motion.pathBufferFree(name)
+        except Exception:
+            pass
+        raise
+
+
+def execute_path_buffer(motion, robot, path_name, args):
+    """Start the cached path once, then monitor completion and PAUSE/RESET IPC."""
+    check_rc(motion.movePathBuffer(path_name), "movePathBuffer")
+    print("movePathBuffer submitted; monitoring ARCS execution.")
+
+    deadline = time.monotonic() + PATH_EXECUTION_TIMEOUT_S
+    started = False
+    settled_since = None
+
+    while time.monotonic() < deadline:
         if read_marker(args.stop_retry_file):
             handle_stop_request(motion, args)
 
@@ -535,16 +608,28 @@ def execute_timed_joint_tracking(motion, robot, samples, intervals, args):
         if pause_result == "RESET_CLEARED":
             return pause_result
 
-        rc = motion.trackJoint(
-            samples[index],
-            intervals[index - 1],
-            TRACK_SMOOTH_SCALE,
-            TRACK_DELAY_SCALE,
-        )
-        check_rc(rc, f"trackJoint sample {index}/{len(samples) - 1}")
+        exec_id = motion.getExecId()
+        trajectory_queue = motion.getTrajectoryQueueSize()
+        if exec_id != -1 or trajectory_queue > 0:
+            started = True
 
-    print("All timed joint tracking samples submitted.")
-    return "COMPLETED"
+        state = read_state(robot)
+        if state["collision"] or not state["within_limits"]:
+            raise RuntimeError("Safety condition during PathBuffer execution")
+
+        if started and exec_id == -1 and trajectory_queue == 0:
+            if state["steady"]:
+                if settled_since is None:
+                    settled_since = time.monotonic()
+                elif time.monotonic() - settled_since >= SETTLE_TIME_S:
+                    return "COMPLETED"
+            else:
+                settled_since = None
+
+        time.sleep(POLL_PERIOD_S)
+
+    raise TimeoutError("PathBuffer execution timed out")
+
 
 def atomic_write(path, value):
     path = Path(path)
@@ -576,7 +661,7 @@ def main():
     motion_command_in_progress = False
     path_completed = False
     try:
-        waypoints, times = load_joint_json(json_path)
+        waypoints, times, tcp_velocity = load_joint_json(json_path)
         rpc.setRequestTimeout(REQUEST_TIMEOUT_MS)
         rc = rpc.connect(setting["host"], int(setting["port"]))
         check_rc(rc, "RPC connect")
@@ -590,7 +675,9 @@ def main():
         config = robot.getRobotConfig()
         qmin, qmax, *_ = read_joint_limits(config)
         preflight_joint_path(waypoints, qmin, qmax)
-        samples, intervals = build_time_s_joint_samples(waypoints, times)
+        samples, path_duration = build_path_buffer_samples(waypoints, times)
+        print(f"JSON target TCP painting speed: {tcp_velocity:.6f} m/s")
+        path_buffer_name = prepare_path_buffer(motion, samples, path_duration, config)
         current = require_ready_for_motion(robot)
         first = waypoints[0]
         delta = [math.degrees(first[k] - current["joints"][k]) for k in range(6)]
@@ -630,8 +717,8 @@ def main():
 
         atomic_write(args.phase_file, "PAINT_EXECUTING")
         motion_command_in_progress = True
-        tracking_result = execute_timed_joint_tracking(
-            motion, robot, samples, intervals, args
+        tracking_result = execute_path_buffer(
+            motion, robot, path_buffer_name, args
         )
         if tracking_result == "RESET_CLEARED":
             motion_command_in_progress = False
