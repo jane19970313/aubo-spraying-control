@@ -69,6 +69,8 @@ class PaintingOrchestrator(QObject):
         self._reset_clear_deadline = None
         self._pause_started_at = None
         self._pause_wait_started_at = None
+        self._resume_wait_started_at = None
+        self._resume_paused_for = 0.0
         self._timer = QTimer(self)
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._poll)
@@ -191,29 +193,88 @@ class PaintingOrchestrator(QObject):
         if self._state != "PAUSED":
             self.state_changed.emit("FAILED", f"RESUME is unavailable while state is {self._state}.")
             return False
-        paused_for = max(0.0, time.monotonic() - (self._pause_started_at or time.monotonic()))
+
+        self._resume_paused_for = max(
+            0.0, time.monotonic() - (self._pause_started_at or time.monotonic())
+        )
+        self._resume_wait_started_at = time.monotonic()
         for robot, current in self._current.items():
             if current is None:
                 continue
             try:
-                current["resume_file"].write_text("RESUME\n", encoding="utf-8")
+                current["resume_file"].write_text("RESUME\\n", encoding="utf-8")
             except OSError as error:
                 self._write_log("ROBOT_RESUME_REQUEST_FAILED", f"robot={robot}: {error}")
-                self._set_state("PAUSE_FAILED", f"Could not signal RESUME to robot {robot}: {error}")
+                self._set_state(
+                    "PAUSE_FAILED",
+                    f"Could not signal RESUME to robot {robot}: {error}. "
+                    "Do not assume the robot resumed.",
+                )
                 return False
+
+        self._armed = False
+        self._set_state(
+            "RESUMING",
+            "RESUME requested. Waiting for each ARCS controller to confirm startMove.",
+        )
+        self._timer.start()
+        self._poll()
+        return True
+
+    def _poll_resume(self):
+        pending = []
+        failures = []
+        for robot, current in self._current.items():
+            if current is None:
+                continue
+            if self._read_marker(current["pause_ack_file"]) == "RESUMED":
+                continue
+            if current["process"].poll() is not None:
+                failures.append(robot)
+            else:
+                pending.append(robot)
+
+        if failures:
+            self._set_state(
+                "PAUSE_FAILED",
+                f"RESUME was not confirmed by robot(s): {tuple(failures)}. "
+                "Do not assume motion resumed; retry PAUSE and verify physical standstill.",
+            )
+            self._timer.stop()
+            return
+
+        if pending:
+            if (
+                self._resume_wait_started_at is not None
+                and time.monotonic() - self._resume_wait_started_at >= self.PAUSE_TIMEOUT_SECONDS
+            ):
+                self._set_state(
+                    "PAUSE_FAILED",
+                    f"RESUME was not confirmed by robot(s): {tuple(pending)} within "
+                    f"{self.PAUSE_TIMEOUT_SECONDS:.1f}s. Do not assume motion resumed.",
+                )
+                self._timer.stop()
+            return
+
+        paused_for = self._resume_paused_for
         for current in self._current.values():
             if current is not None:
                 current["task"]["arrival_time"] += paused_for
         for queue in self._queues.values():
             for task in queue:
                 task["arrival_time"] += paused_for
+
         self._pause_started_at = None
         self._pause_wait_started_at = None
+        self._resume_wait_started_at = None
         self._armed = True
-        self._set_state("RUNNING", f"RESUME requested. Continuing saved trajectory positions; paused for {paused_for:.2f}s.")
+        self._set_state(
+            "RUNNING",
+            f"All ARCS controllers confirmed RESUME; continuing saved trajectories. "
+            f"Paused for {paused_for:.2f}s.",
+        )
         self._timer.start()
         self._poll()
-        return True
 
     def _poll_pause(self):
         pending = []
@@ -757,6 +818,9 @@ class PaintingOrchestrator(QObject):
     def _poll(self):
         if self._state == "PAUSING":
             self._poll_pause()
+            return
+        if self._state == "RESUMING":
+            self._poll_resume()
             return
         if self._state == "PAUSED":
             return
