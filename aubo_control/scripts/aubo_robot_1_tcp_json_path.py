@@ -496,7 +496,7 @@ def tcp_position_distance(a, b):
     return math.sqrt(sum((a[index] - b[index]) ** 2 for index in range(3)))
 
 
-def build_tcp_speed_path_samples(algorithm, waypoints, tcp_velocity):
+def build_tcp_speed_path_samples(algorithm, waypoints, times, tcp_velocity):
     """
     Reparameterize the joint path offline by TCP translation arc length.
 
@@ -559,7 +559,10 @@ def build_tcp_speed_path_samples(algorithm, waypoints, tcp_velocity):
     print(f"FK TCP translation length: {total_length:.4f} m")
     print(f"Original joint waypoints: {len(waypoints)}")
     print(f"PathBuffer joint waypoints: {len(samples)}")
-    print(f"Target PathBuffer duration: {duration:.3f} s")
+    json_duration = times[-1] - times[0]
+    print(f"Target PathBuffer duration (TCP length / speed): {duration:.3f} s")
+    print(f"JSON time_s duration: {json_duration:.3f} s")
+    print(f"Duration difference: {duration - json_duration:+.3f} s")
     print(f"TCP distance per sample: {total_length / interval_count:.6f} m")
     print(f"Equivalent sample period: {actual_sample_period:.6f} s")
     print("PathBuffer type: 5 (PathBuffer_JointBSpline)")
@@ -707,7 +710,7 @@ def main():
         preflight_joint_path(waypoints, qmin, qmax)
         algorithm = robot.getRobotAlgorithm()
         samples, path_duration = build_tcp_speed_path_samples(
-            algorithm, waypoints, tcp_velocity
+            algorithm, waypoints, times, tcp_velocity
         )
         path_buffer_name = prepare_path_buffer(motion, samples, path_duration, config)
         current = require_ready_for_motion(robot)
