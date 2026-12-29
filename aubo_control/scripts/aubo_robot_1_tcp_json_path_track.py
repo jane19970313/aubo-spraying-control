@@ -592,16 +592,26 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
             remaining = scheduled_start - time.monotonic()
             if remaining <= 0.0:
                 break
-            time.sleep(min(0.001, remaining))
+            if remaining > 0.002:
+                time.sleep(remaining - 0.001)
+            else:
+                # Spin through the final millisecond to reduce sleep jitter.
+                while time.monotonic() < scheduled_start:
+                    pass
+                break
 
         call_start = time.monotonic()
         start_lateness = call_start - scheduled_start
         max_start_lateness = max(max_start_lateness, start_lateness)
         if start_lateness > deadline_tolerance:
+            check_rc(
+                motion.stopMove(True, True),
+                "stopMove(trackJoint start-deadline overrun)",
+            )
             raise RuntimeError(
                 f"trackJoint deadline missed at sample {index}/{interval_count}: "
                 f"start lateness={start_lateness * 1000.0:.3f}ms; "
-                "stream aborted rather than extending the trajectory"
+                "motion stop requested instead of extending the trajectory"
             )
 
         check_rc(
@@ -620,11 +630,15 @@ def execute_track_joint_samples(motion, robot, samples, sample_period, args):
         remaining_to_next = next_deadline - time.monotonic()
 
         if remaining_to_next < -deadline_tolerance:
+            check_rc(
+                motion.stopMove(True, True),
+                "stopMove(trackJoint call-overrun)",
+            )
             raise RuntimeError(
                 f"trackJoint call overran the next 10ms-class slot at "
                 f"sample {index}/{interval_count}: call={call_duration * 1000.0:.3f}ms, "
                 f"overrun={-remaining_to_next * 1000.0:.3f}ms; "
-                "stream aborted rather than allowing cumulative delay"
+                "motion stop requested instead of allowing cumulative delay"
             )
 
     # The final target is assigned one complete interval to reach its endpoint.
