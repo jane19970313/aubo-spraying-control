@@ -18,6 +18,7 @@
     <disable_collisions link1="${prefix}foreArm_Link" link2="${prefix}wrist1_Link" reason="Adjacent"/>
     <disable_collisions link1="${prefix}wrist1_Link" link2="${prefix}wrist2_Link" reason="Adjacent"/>
     <disable_collisions link1="${prefix}wrist2_Link" link2="${prefix}wrist3_Link" reason="Adjacent"/>
+    <disable_collisions link1="${prefix}wrist3_Link" link2="${prefix}ee_link" reason="Adjacent"/>
     <disable_collisions link1="${prefix}wrist3_Link" link2="${prefix}spray_link" reason="Adjacent"/>
     <disable_collisions link1="${prefix}spray_link" link2="${prefix}spray_nozzle_tcp" reason="Adjacent"/>
   </xacro:macro>
