@@ -33,17 +33,8 @@ sys.path.insert(0, str(WORKSPACE))
 from aubo_station.config import AUBO_ARCS_SETTING
 
 
-# ---------------------------------------------------------------------
-# Connection settings
-# ---------------------------------------------------------------------
-
-ROBOT_IP = "127.0.0.1"
-ROBOT_PORT = 30004
-ROBOT_NAME = "rob1"
-USERNAME = "aubo"
+ROBOT_ID = 1
 REQUEST_TIMEOUT_MS = 120000
-
-JSON_PATH = Path(__file__).with_name("F_side_AT4.csv.joints.json")
 # trackJoint streams interpolated joint targets on a uniform time grid.
 TRACK_SAMPLE_PERIOD_S = 0.04
 TRACK_SMOOTH_SCALE = 0.5
@@ -59,7 +50,6 @@ END_TOLERANCE_DEG = 0.5
 SETTLE_TIME_S = 0.5
 POLL_PERIOD_S = 0.05
 START_MOVE_TIMEOUT_S = 300.0
-PATH_EXECUTION_TIMEOUT_S = 1800.0
 
 # Initial approach uses a fraction of the robot's currently active
 # joint speed and acceleration limits. Keep both values in the 0.0-1.0 range.
@@ -726,7 +716,7 @@ def read_marker(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AUBO Robot 1 trajectory controller")
+    parser = argparse.ArgumentParser(description=f"AUBO Robot {ROBOT_ID} trajectory controller")
     for name in ("csv", "ready-file", "trigger-file", "stop-ack-file",
                  "stop-retry-file", "phase-file", "pause-file", "resume-file",
                  "pause-ack-file", "reset-file", "reset-ack-file"):
@@ -734,7 +724,7 @@ def main():
     args = parser.parse_args()
     csv_path = Path(args.csv).expanduser().resolve()
     json_path = Path(str(csv_path) + ".joints.json")
-    setting = AUBO_ARCS_SETTING[1]
+    setting = AUBO_ARCS_SETTING[ROBOT_ID]
     rpc = pyaubo_sdk.RpcClient()
     connected = False
     motion_command_in_progress = False
