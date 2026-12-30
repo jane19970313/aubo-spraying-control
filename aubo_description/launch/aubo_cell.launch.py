@@ -200,6 +200,7 @@ def _launch_setup(context, *args, **kwargs):
         output="both",
         parameters=[{
             "enabled": COLLISION_WALL["enabled"],
+            "active_robots": list(active_robots),
             "frame_id": COLLISION_WALL["frame_id"],
             "object_id": COLLISION_WALL["name"],
             "x_min": COLLISION_WALL["x_min"],
