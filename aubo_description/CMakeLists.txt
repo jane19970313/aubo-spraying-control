@@ -47,7 +47,9 @@ if (DEFINED ENV{ROS_DISTRO})
         endif()
         install(DIRECTORY launch meshes urdf rviz config
           DESTINATION share/${PROJECT_NAME}/)
-        install(PROGRAMS scripts/calibrate_urdf_dh.py
+        install(PROGRAMS
+          scripts/calibrate_urdf_dh.py
+          scripts/aubo_planning_scene_wall.py
           DESTINATION lib/${PROJECT_NAME})
         ament_package()
     endif()
