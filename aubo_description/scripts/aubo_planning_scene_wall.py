@@ -15,6 +15,7 @@ class PlanningSceneWall(Node):
         super().__init__("planning_scene_wall")
 
         self.declare_parameter("enabled", True)
+        self.declare_parameter("active_robots", [1, 2, 3])
         self.declare_parameter("frame_id", "world")
         self.declare_parameter("object_id", "collision_wall_y_075")
         self.declare_parameter("x_min", 0.0)
@@ -25,6 +26,12 @@ class PlanningSceneWall(Node):
         self.declare_parameter("thickness", 0.05)
 
         self._enabled = bool(self.get_parameter("enabled").value)
+        self._active_robots = [
+            int(robot) for robot in self.get_parameter("active_robots").value
+        ]
+        if not self._active_robots or any(robot not in (1, 2, 3) for robot in self._active_robots):
+            raise ValueError("active_robots must contain robot IDs from (1, 2, 3).")
+
         self._frame_id = self.get_parameter("frame_id").value
         self._object_id = self.get_parameter("object_id").value
         self._x_min = float(self.get_parameter("x_min").value)
@@ -37,21 +44,10 @@ class PlanningSceneWall(Node):
         self._marker_publisher = self.create_publisher(
             MarkerArray, "/collision_wall/marker_array", 10
         )
-
-        if not self._enabled:
-            self._apply_collision_object(CollisionObject.REMOVE)
-            self.get_logger().info(
-                "Collision wall disabled: removed any existing wall and "
-                "will not publish a visualization marker."
-            )
-            return
-
         self._size_x = self._x_max - self._x_min
         self._size_z = self._z_max - self._z_min
-        if (
-            self._size_x <= 0.0
-            or self._size_z <= 0.0
-            or self._thickness <= 0.0
+        if self._enabled and (
+            self._size_x <= 0.0 or self._size_z <= 0.0 or self._thickness <= 0.0
         ):
             raise ValueError(
                 "Collision wall requires x_max > x_min, z_max > z_min, "
@@ -64,71 +60,88 @@ class PlanningSceneWall(Node):
         self._pose.position.z = (self._z_min + self._z_max) / 2.0
         self._pose.orientation.w = 1.0
 
-        self._apply_collision_object(CollisionObject.ADD)
+        self._scene_clients = {}
+        self._scene_futures = {}
+        self._scene_applied = set()
+        for robot_id in self._active_robots:
+            endpoint = f"/robot{robot_id}/apply_planning_scene"
+            self._scene_clients[robot_id] = self.create_client(
+                ApplyPlanningScene, endpoint
+            )
 
-        # Periodic publication makes the marker visible even if RViz starts later.
-        self._publish_marker()
-        self._marker_timer = self.create_timer(0.5, self._publish_marker)
+        # Publish independently of MoveIt service readiness so RViz can display the wall.
+        if self._enabled:
+            self._publish_marker()
+            self._marker_timer = self.create_timer(0.5, self._publish_marker)
 
+        self._scene_timer = self.create_timer(0.25, self._process_scene_updates)
         self.get_logger().info(
-            f"Added collision and RViz wall '{self._object_id}' in "
-            f"'{self._frame_id}': x=[{self._x_min:.3f}, {self._x_max:.3f}], "
-            f"y={self._y_center:.3f} (thickness={self._thickness:.3f}), "
-            f"z=[{self._z_min:.3f}, {self._z_max:.3f}] m."
+            f"Collision wall {'enabled' if self._enabled else 'disabled'}; "
+            f"updating MoveIt scenes for robots {self._active_robots}."
         )
 
-    def _apply_collision_object(self, operation):
+    def _make_scene_request(self):
         collision_object = CollisionObject()
         collision_object.header.frame_id = self._frame_id
         collision_object.id = self._object_id
-        collision_object.operation = operation
+        collision_object.operation = (
+            CollisionObject.ADD if self._enabled else CollisionObject.REMOVE
+        )
 
-        if operation == CollisionObject.ADD:
+        if self._enabled:
             box = SolidPrimitive()
             box.type = SolidPrimitive.BOX
-            box.dimensions = [
-                self._size_x,
-                self._thickness,
-                self._size_z,
-            ]
+            box.dimensions = [self._size_x, self._thickness, self._size_z]
             collision_object.primitives.append(box)
             collision_object.primitive_poses.append(self._pose)
 
         scene = PlanningScene()
         scene.is_diff = True
         scene.world.collision_objects.append(collision_object)
-
-        client = self.create_client(
-            ApplyPlanningScene, "/apply_planning_scene"
-        )
-        self.get_logger().info(
-            "Waiting for MoveIt /apply_planning_scene service..."
-        )
-        while rclpy.ok() and not client.wait_for_service(timeout_sec=1.0):
-            self.get_logger().info(
-                "MoveIt Planning Scene service is not ready yet."
-            )
-
-        if not rclpy.ok():
-            self.destroy_client(client)
-            return
-
         request = ApplyPlanningScene.Request()
         request.scene = scene
-        future = client.call_async(request)
-        rclpy.spin_until_future_complete(self, future)
+        return request
 
-        if future.exception() is not None:
-            self.destroy_client(client)
-            raise RuntimeError(
-                f"Failed to update collision wall: {future.exception()}"
+    def _process_scene_updates(self):
+        for robot_id, client in self._scene_clients.items():
+            if robot_id in self._scene_applied:
+                continue
+
+            future = self._scene_futures.get(robot_id)
+            if future is not None:
+                if not future.done():
+                    continue
+                self._scene_futures.pop(robot_id, None)
+                try:
+                    response = future.result()
+                except Exception as exc:
+                    self.get_logger().error(
+                        f"Robot {robot_id} Planning Scene update failed: {exc}"
+                    )
+                    continue
+                if response is None or not response.success:
+                    self.get_logger().error(
+                        f"Robot {robot_id} rejected the collision wall update."
+                    )
+                    continue
+                self._scene_applied.add(robot_id)
+                self.get_logger().info(
+                    f"Collision wall {'added' if self._enabled else 'removed'} "
+                    f"from Robot {robot_id} Planning Scene."
+                )
+                continue
+
+            if not client.service_is_ready():
+                continue
+
+            self._scene_futures[robot_id] = client.call_async(
+                self._make_scene_request()
             )
 
-        response = future.result()
-        self.destroy_client(client)
-        if response is None or not response.success:
-            raise RuntimeError(
-                "MoveIt rejected the collision wall Planning Scene update."
+        if len(self._scene_applied) == len(self._active_robots):
+            self._scene_timer.cancel()
+            self.get_logger().info(
+                "Collision wall Planning Scene update completed for all active robots."
             )
 
     def _publish_marker(self):
@@ -159,8 +172,7 @@ def main(args=None):
     node = None
     try:
         node = PlanningSceneWall()
-        if node._enabled:
-            rclpy.spin(node)
+        rclpy.spin(node)
     except Exception as exc:
         if node is not None:
             node.get_logger().error(str(exc))
