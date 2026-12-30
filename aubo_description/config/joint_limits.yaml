@@ -7,43 +7,59 @@
 # from the connected ARCS controller before time-parameterized SDK execution.
 
 joint_limits:
-  robot1_shoulder_joint: &aubo_i5_large_joint
+  robot1_shoulder_joint:
     has_velocity_limits: true
     max_velocity: 2.5964
   robot1_upperArm_joint:
-    <<: *aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
   robot1_foreArm_joint:
-    <<: *aubo_i5_large_joint
-  robot1_wrist1_joint: &aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
+  robot1_wrist1_joint:
     has_velocity_limits: true
     max_velocity: 3.1105
   robot1_wrist2_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
   robot1_wrist3_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
 
   robot2_shoulder_joint:
-    <<: *aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
   robot2_upperArm_joint:
-    <<: *aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
   robot2_foreArm_joint:
-    <<: *aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
   robot2_wrist1_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
   robot2_wrist2_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
   robot2_wrist3_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
 
   robot3_shoulder_joint:
-    <<: *aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
   robot3_upperArm_joint:
-    <<: *aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
   robot3_foreArm_joint:
-    <<: *aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
   robot3_wrist1_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
   robot3_wrist2_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
   robot3_wrist3_joint:
-    <<: *aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
