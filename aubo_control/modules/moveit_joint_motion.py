@@ -86,7 +86,7 @@ def extract_timed_joint_trajectory(robot_id, trajectory, start):
         raise RuntimeError(f"MoveIt trajectory does not start at t=0 ({times[0]:.6f}s)")
 
     start_error = max(abs(positions[0][i] - start[i]) for i in range(6))
-    if start_error > START_MATCH_TOLERANCE_RAD:
+    if start_error > START_STATE_MATCH_TOLERANCE_RAD:
         raise RuntimeError(
             "MoveIt trajectory start does not match the measured ARCS state: "
             f"max difference={math.degrees(start_error):.3f} deg"
