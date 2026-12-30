@@ -110,7 +110,7 @@ class PlanningSceneWall(Node):
             )
 
         if not rclpy.ok():
-            client.destroy()
+            self.destroy_client(client)
             return
 
         request = ApplyPlanningScene.Request()
@@ -119,13 +119,13 @@ class PlanningSceneWall(Node):
         rclpy.spin_until_future_complete(self, future)
 
         if future.exception() is not None:
-            client.destroy()
+            self.destroy_client(client)
             raise RuntimeError(
                 f"Failed to update collision wall: {future.exception()}"
             )
 
         response = future.result()
-        client.destroy()
+        self.destroy_client(client)
         if response is None or not response.success:
             raise RuntimeError(
                 "MoveIt rejected the collision wall Planning Scene update."
