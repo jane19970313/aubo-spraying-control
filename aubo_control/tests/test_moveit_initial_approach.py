@@ -29,7 +29,6 @@ from aubo_control.modules import (
 REQUEST_TIMEOUT_MS = 30000
 TRACK_SMOOTH_SCALE = 0.5
 TRACK_DELAY_SCALE = 1.0
-PLAN_TIMEOUT_S = 20.0
 JOINT_STATE_TIMEOUT_S = 8.0
 MOTION_TIMEOUT_S = 300.0
 POLL_PERIOD_S = 0.05
@@ -270,7 +269,7 @@ def main():
         node = Node(f"moveit_initial_approach_test_robot{robot_id}")
         wait_for_joint_states(node, ACTIVE_ROBOTS)
         times, positions, samples, period = request_joint_motion_plan(
-            node, robot_id, start, target, plan_timeout_s=PLAN_TIMEOUT_S
+            node, robot_id, start, target
         )
         duration = times[-1]
         print("MoveIt plan: SUCCESS")
