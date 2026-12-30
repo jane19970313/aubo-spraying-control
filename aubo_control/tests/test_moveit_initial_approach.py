@@ -16,15 +16,17 @@ import pyaubo_sdk
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
-from moveit_msgs.action import MoveGroup
-from moveit_msgs.msg import Constraints, JointConstraint, MoveItErrorCodes
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(WORKSPACE))
 from aubo_station.config import ACTIVE_ROBOTS, AUBO_ARCS_SETTING
+from aubo_control.modules import (
+    START_MATCH_TOLERANCE_RAD,
+    joint_names,
+    request_initial_approach,
+)
 
 REQUEST_TIMEOUT_MS = 30000
-TRACK_SAMPLE_PERIOD_S = 0.04
 TRACK_SMOOTH_SCALE = 0.5
 TRACK_DELAY_SCALE = 1.0
 PLAN_TIMEOUT_S = 20.0
