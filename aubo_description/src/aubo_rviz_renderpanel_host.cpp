@@ -147,16 +147,6 @@ public:
     }
 
 
-    auto * collision_wall_markers = manager_->createDisplay(
-      "rviz_default_plugins/Marker", "Planning Scene Collision Wall", true);
-    if (collision_wall_markers == nullptr) {
-      throw std::runtime_error("Could not create the Planning Scene collision wall display.");
-    }
-    collision_wall_markers->setTopic(
-      "/planning_scene_collision_wall", "visualization_msgs/msg/Marker");
-    collision_wall_markers->setEnabled(false);
-    collision_wall_markers->setEnabled(true);
-
     const char * marker_topics_value = std::getenv("AUBO_RVIZ_MARKER_TOPICS");
     if (marker_topics_value != nullptr && marker_topics_value[0] != '\0') {
       std::stringstream marker_stream(marker_topics_value);
