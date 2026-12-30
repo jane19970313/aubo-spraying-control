@@ -21,9 +21,9 @@ WORKSPACE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(WORKSPACE))
 from aubo_station.config import ACTIVE_ROBOTS, AUBO_ARCS_SETTING
 from aubo_control.modules import (
-    START_MATCH_TOLERANCE_RAD,
+    START_STATE_MATCH_TOLERANCE_RAD,
     joint_names,
-    request_initial_approach,
+    request_joint_motion_plan,
 )
 
 REQUEST_TIMEOUT_MS = 30000
