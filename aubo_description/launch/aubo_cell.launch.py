@@ -24,6 +24,7 @@ from aubo_station.config import (
     ROBOT_TOOL_PARENT_LINKS,
     ROBOT_TOPICS,
     AUBO_USE_FAKE_JOINT_STATES,
+    COLLISION_WALL,
 )
 
 
@@ -185,8 +186,27 @@ def _launch_setup(context, *args, **kwargs):
             )
         )
 
+    collision_wall_node = Node(
+        package="aubo_description",
+        executable="aubo_planning_scene_wall.py",
+        name="planning_scene_wall",
+        output="both",
+        parameters=[{
+            "enabled": COLLISION_WALL["enabled"],
+            "frame_id": COLLISION_WALL["frame_id"],
+            "object_id": COLLISION_WALL["name"],
+            "x_min": COLLISION_WALL["x_min"],
+            "x_max": COLLISION_WALL["x_max"],
+            "y_center": COLLISION_WALL["y_center"],
+            "z_min": COLLISION_WALL["z_min"],
+            "z_max": COLLISION_WALL["z_max"],
+            "thickness": COLLISION_WALL["thickness"],
+        }],
+    )
+
     actions.extend([
         move_group_node,
+        collision_wall_node,
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
