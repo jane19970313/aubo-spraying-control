@@ -30,7 +30,6 @@ from aubo_control.modules import (
 REQUEST_TIMEOUT_MS = 30000
 TRACK_SMOOTH_SCALE = 0.5
 TRACK_DELAY_SCALE = 1.0
-PLAN_TIMEOUT_S = 20.0
 JOINT_STATE_TIMEOUT_S = 8.0
 MOTION_TIMEOUT_S = 300.0
 POLL_PERIOD_S = 0.05
@@ -320,7 +319,6 @@ def main():
             robot_id,
             start,
             HOME_JOINTS_RAD,
-            plan_timeout_s=PLAN_TIMEOUT_S,
         )
 
         print("MoveIt plan: SUCCESS")
