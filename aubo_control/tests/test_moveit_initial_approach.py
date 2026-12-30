@@ -269,7 +269,7 @@ def main():
         rclpy.init()
         node = Node(f"moveit_initial_approach_test_robot{robot_id}")
         wait_for_joint_states(node, ACTIVE_ROBOTS)
-        times, positions, samples, period = request_initial_approach(
+        times, positions, samples, period = request_joint_motion_plan(
             node, robot_id, start, target, plan_timeout_s=PLAN_TIMEOUT_S
         )
         duration = times[-1]
@@ -286,7 +286,7 @@ def main():
         # Recheck the physical state immediately before the first motion command.
         fresh = require_robot_ready(robot, motion)
         drift = max(abs(fresh["joints"][i] - start[i]) for i in range(6))
-        if drift > START_MATCH_TOLERANCE_RAD:
+        if drift > START_STATE_MATCH_TOLERANCE_RAD:
             raise RuntimeError(
                 "Robot moved after planning; refusing to execute stale plan "
                 f"(max drift={math.degrees(drift):.3f} deg)"
