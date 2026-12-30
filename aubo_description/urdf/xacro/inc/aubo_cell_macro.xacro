@@ -56,6 +56,9 @@
         <mesh filename="package://aubo_description/meshes/bottom_frame/${bottom_mesh}"
               scale="0.001 0.001 0.001"/>
       </geometry>
+      <material name="bottom_frame_material">
+        <color rgba="0.22 0.24 0.27 1"/>
+      </material>
     </visual>
     <collision>
       <origin xyz="0 0 -${bottom_height}" rpy="1.5707963267948966 0 0"/>
