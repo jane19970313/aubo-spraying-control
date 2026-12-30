@@ -1,65 +1,152 @@
-# Preliminary MoveIt velocity limits copied from aubo_cell_macro.xacro.
-# Position bounds currently come from URDF. The current URDF uses +/- 2*pi;
-# these must be reconciled against ARCS getJointMinPositions()/getJointMaxPositions()
-# before enabling SDK execution of any planned trajectory.
-#
-# Acceleration limits are intentionally not invented here. They must be obtained
-# from the connected ARCS controller before time-parameterized SDK execution.
+# MoveIt limits taken from the AUBO i5 ARCS controller output.
+# Position: getJointMinPositions()/getJointMaxPositions().
+# Velocity: getJointMaxSpeeds(). Acceleration: getJointMaxAccelerations().
+# Units are radians, radians/second, and radians/second^2.
 
 joint_limits:
   robot1_shoulder_joint:
+    has_position_limits: true
+    min_position: -6.283185307179586
+    max_position: 6.283185307179586
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot1_upperArm_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot1_foreArm_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot1_wrist1_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
   robot1_wrist2_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
   robot1_wrist3_joint:
+    has_position_limits: true
+    min_position: -6.283185307179586
+    max_position: 6.283185307179586
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
 
   robot2_shoulder_joint:
+    has_position_limits: true
+    min_position: -6.283185307179586
+    max_position: 6.283185307179586
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot2_upperArm_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot2_foreArm_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot2_wrist1_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
   robot2_wrist2_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
   robot2_wrist3_joint:
+    has_position_limits: true
+    min_position: -6.283185307179586
+    max_position: 6.283185307179586
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
 
   robot3_shoulder_joint:
+    has_position_limits: true
+    min_position: -6.283185307179586
+    max_position: 6.283185307179586
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot3_upperArm_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot3_foreArm_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 2.5964
+    max_velocity: 3.892084231947355
+    has_acceleration_limits: true
+    max_acceleration: 31.104877758314785
   robot3_wrist1_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
   robot3_wrist2_joint:
+    has_position_limits: true
+    min_position: -3.1066860685499065
+    max_position: 3.1066860685499065
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
   robot3_wrist3_joint:
+    has_position_limits: true
+    min_position: -6.283185307179586
+    max_position: 6.283185307179586
     has_velocity_limits: true
-    max_velocity: 3.1105
+    max_velocity: 3.1066860685499065
+    has_acceleration_limits: true
+    max_acceleration: 20.73625684294463
