@@ -1,0 +1,33 @@
+# MoveIt 2 OMPL planning pipeline for the shared AUBO cell.
+planning_plugin: ompl_interface/OMPLPlanner
+
+request_adapters: >-
+  default_planner_request_adapters/ResolveConstraintFrames
+  default_planner_request_adapters/ValidateWorkspaceBounds
+  default_planner_request_adapters/CheckStartStateBounds
+  default_planner_request_adapters/CheckStartStateCollision
+
+start_state_max_bounds_error: 0.1
+
+planner_configs:
+  RRTConnectkConfigDefault:
+    type: geometric::RRTConnect
+    range: 0.0
+
+robot1_arm:
+  planner_configs:
+    - RRTConnectkConfigDefault
+  longest_valid_segment_fraction: 0.005
+  projection_evaluator: joints(robot1_shoulder_joint,robot1_upperArm_joint,robot1_foreArm_joint)
+
+robot2_arm:
+  planner_configs:
+    - RRTConnectkConfigDefault
+  longest_valid_segment_fraction: 0.005
+  projection_evaluator: joints(robot2_shoulder_joint,robot2_upperArm_joint,robot2_foreArm_joint)
+
+robot3_arm:
+  planner_configs:
+    - RRTConnectkConfigDefault
+  longest_valid_segment_fraction: 0.005
+  projection_evaluator: joints(robot3_shoulder_joint,robot3_upperArm_joint,robot3_foreArm_joint)
