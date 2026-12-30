@@ -24,13 +24,13 @@ def joint_names(robot_id):
     return [prefix + suffix for suffix in JOINT_SUFFIXES]
 
 
-def make_joint_motion_goal(robot_id, start, target):
+def make_joint_motion_goal(robot_id, start, target, allowed_planning_time_s):
     goal = MoveGroup.Goal()
     request = goal.request
     request.group_name = f"robot{robot_id}_arm"
     request.planner_id = "RRTConnectkConfigDefault"
     request.num_planning_attempts = 5
-    request.allowed_planning_time = 10.0
+    request.allowed_planning_time = float(allowed_planning_time_s)
     request.max_velocity_scaling_factor = 0.5
     request.max_acceleration_scaling_factor = 0.5
 
@@ -123,39 +123,84 @@ def resample_joint_trajectory(times, positions):
 
 
 
-def request_joint_motion_plan(node, robot_id, start, target, plan_timeout_s=20.0):
-    """Request and validate one robot's plan; never commands robot motion."""
+def request_joint_motion_plan(node, robot_id, start, target):
+    """Request a plan, retrying once with a longer bounded planning time.
+
+    Both requests use the same robot group, planner, start state, and target.
+    This function only plans; it never commands robot motion.
+    """
     endpoint = f"/robot{robot_id}/move_action"
-    client = ActionClient(node, MoveGroup, endpoint)
-    if not client.wait_for_server(timeout_sec=10.0):
-        raise TimeoutError(f"MoveIt action server is not available: {endpoint}")
+    planning_timeouts = (5.0, 10.0)
+    last_error = None
 
-    goal = make_joint_motion_goal(robot_id, start, target)
-    send_future = client.send_goal_async(goal)
-    rclpy.spin_until_future_complete(node, send_future, timeout_sec=5.0)
-    if not send_future.done():
-        raise TimeoutError(f"Timed out submitting planning request to {endpoint}")
-    goal_handle = send_future.result()
-    if goal_handle is None or not goal_handle.accepted:
-        raise RuntimeError(f"MoveIt rejected planning request for Robot {robot_id}")
+    for attempt, planning_time_s in enumerate(planning_timeouts, start=1):
+        client = ActionClient(node, MoveGroup, endpoint)
+        goal_handle = None
+        try:
+            if not client.wait_for_server(timeout_sec=10.0):
+                raise TimeoutError(f"MoveIt action server is not available: {endpoint}")
 
-    result_future = goal_handle.get_result_async()
-    rclpy.spin_until_future_complete(
-        node, result_future, timeout_sec=plan_timeout_s + 5.0
-    )
-    if not result_future.done():
-        goal_handle.cancel_goal_async()
-        raise TimeoutError(f"MoveIt planning timed out for Robot {robot_id}")
+            goal = make_joint_motion_goal(
+                robot_id, start, target, planning_time_s
+            )
+            send_future = client.send_goal_async(goal)
+            rclpy.spin_until_future_complete(node, send_future, timeout_sec=5.0)
+            if not send_future.done():
+                raise TimeoutError(
+                    f"Timed out submitting planning request to {endpoint}"
+                )
+            goal_handle = send_future.result()
+            if goal_handle is None or not goal_handle.accepted:
+                raise RuntimeError(
+                    f"MoveIt rejected planning request for Robot {robot_id}"
+                )
 
-    result = result_future.result().result
-    if result.error_code.val != MoveItErrorCodes.SUCCESS:
-        raise RuntimeError(
-            f"MoveIt planning failed for Robot {robot_id}: "
-            f"error code {result.error_code.val}"
-        )
+            result_future = goal_handle.get_result_async()
+            rclpy.spin_until_future_complete(
+                node, result_future, timeout_sec=planning_time_s + 5.0
+            )
+            if not result_future.done():
+                cancel_future = goal_handle.cancel_goal_async()
+                rclpy.spin_until_future_complete(
+                    node, cancel_future, timeout_sec=2.0
+                )
+                raise TimeoutError(
+                    f"MoveIt planning exceeded {planning_time_s:.0f}s "
+                    f"for Robot {robot_id}"
+                )
 
-    times, positions = extract_timed_joint_trajectory(
-        robot_id, result.planned_trajectory, start
-    )
-    samples, period = resample_joint_trajectory(times, positions)
-    return times, positions, samples, period
+            result = result_future.result().result
+            if result.error_code.val != MoveItErrorCodes.SUCCESS:
+                raise RuntimeError(
+                    f"MoveIt planning failed for Robot {robot_id}: "
+                    f"error code {result.error_code.val}"
+                )
+
+            times, positions = extract_timed_joint_trajectory(
+                robot_id, result.planned_trajectory, start
+            )
+            samples, period = resample_joint_trajectory(times, positions)
+            if attempt > 1:
+                print(
+                    f"MoveIt planning succeeded on retry "
+                    f"(attempt {attempt}, planning limit {planning_time_s:.0f}s)."
+                )
+            return times, positions, samples, period
+
+        except Exception as exc:
+            last_error = exc
+            if attempt == len(planning_timeouts):
+                break
+            print(
+                f"WARNING: MoveIt planning attempt {attempt}/"
+                f"{len(planning_timeouts)} failed for Robot {robot_id} "
+                f"({type(exc).__name__}: {exc}); retrying once with "
+                f"{planning_timeouts[attempt]:.0f}s planning time."
+            )
+        finally:
+            node.destroy_client(client)
+
+    raise RuntimeError(
+        f"MoveIt planning failed for Robot {robot_id} after "
+        f"{len(planning_timeouts)} attempts (5s + 10s): {last_error}"
+    ) from last_error
