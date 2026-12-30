@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://wiki.ros.org/xacro">
   <!-- One prefixed AUBO i5 model attached to the shared world frame. -->
-  <xacro:macro name="aubo_cell_robot" params="prefix x y z roll pitch yaw tool_parent_link bottom_mesh">
+  <xacro:macro name="aubo_cell_robot" params="prefix x y z roll pitch yaw tool_parent_link bottom_mesh bottom_height">
 <link name="${prefix}base_link">
     <inertial>
       <origin xyz="0.000129 0.001249 0.016678" rpy="0 0 0" />
@@ -51,14 +51,14 @@
   <!-- Fixed installation stand. The STL source is authored in millimeters. -->
   <link name="${prefix}bottom_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 -${bottom_height}" rpy="1.5707963267948966 0 0"/>
       <geometry>
         <mesh filename="package://aubo_description/meshes/bottom_frame/${bottom_mesh}"
               scale="0.001 0.001 0.001"/>
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 -${bottom_height}" rpy="1.5707963267948966 0 0"/>
       <geometry>
         <mesh filename="package://aubo_description/meshes/bottom_frame/${bottom_mesh}"
               scale="0.001 0.001 0.001"/>
