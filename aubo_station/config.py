@@ -106,6 +106,21 @@ PRODUCT_INFEED_X = -0.3
 MEGAPOSE_ENTRY_X = PRODUCT_INFEED_X
 CONVEYOR_MAX_X = 10.1
 
+# Collision objects added to the shared MoveIt Planning Scene.
+# Coordinates and dimensions are in meters in the world frame.
+# Edit these values to move or resize the wall without changing the ROS node.
+COLLISION_WALL = {
+    "enabled": True,
+    "name": "collision_wall_y_075",
+    "frame_id": "world",
+    "x_min": 0.0,
+    "x_max": 5.1,
+    "y_center": 0.75,
+    "z_min": 0.0,
+    "z_max": 2.2,
+    "thickness": 0.05,
+}
+
 # TF frame IDs are prefixed directly in the shared multi-robot cell Xacro.
 # Trajectory markers and TCP measurements use each robot's base frame and spray TCP.
 ROBOT_FRAMES = {
