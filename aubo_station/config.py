@@ -36,21 +36,21 @@ ROBOT_HOME_LOG_KEYS = {
 }
 
 # Robots listed here are the only robots connected and displayed as physical robots.
-ACTIVE_ROBOTS = (1,)
+ACTIVE_ROBOTS = (1, 2, 3)
 
 # Each HMI robot has an independent ARCS RPC endpoint and ARCS robot interface.
 # Use the same host for robots managed by one ARCS instance, or different hosts
 # when each controller has its own ARCS instance.
 AUBO_ARCS_SETTING = {
     1: {
-        "host": "172.18.0.4",
+        "host": "172.18.0.3",
         "port": 30004,
         "username": "aubo",
         "password": "ajau",
         "robot_name": "rob1",
     },
     2: {
-        "host": "172.18.0.3",
+        "host": "172.18.0.4",
         "port": 30004,
         "username": "aubo",
         "password": "ajau",
@@ -97,12 +97,12 @@ ROBOT_TOOL_PARENT_LINKS = {
 PAINTING_SPEED_UPDATE_HZ = 2.0
 
 ROBOT_START_X = {
-    1: 0.410,
-    2: 0.010,
-    3: 0.915,
+    1: 0.490,
+    2: 0.212,
+    3: 1.883,
 }
 
-PRODUCT_INFEED_X = -0.5
+PRODUCT_INFEED_X = 0.0
 MEGAPOSE_ENTRY_X = PRODUCT_INFEED_X
 CONVEYOR_MAX_X = 5.1
 
@@ -128,16 +128,16 @@ INITIAL_PRODUCT_POSITION = (PRODUCT_INFEED_X, 0.005, 1.200)
 INITIAL_PRODUCT_RPY = (126.2, 17.0, 107.0)
 
 ROBOT_CONTROL_SCRIPTS = {
-    1: "aubo_robot_1_tcp_json_path.py",
-    2: "openarmx_robot_2_csv_tcp_json_path.py",
-    3: "openarmx_robot_3_csv_tcp_json_path.py",
+    1: "aubo_robot_1_tcp_json_path_track.py",
+    2: "aubo_robot_2_tcp_json_path_track.py",
+    3: "aubo_robot_3_tcp_json_path_track.py",
 }
 
 # Robot-specific HOME scripts used by the RESET workflow.
 ROBOT_RESET_SCRIPTS = {
     1: "aubo_robot_1_back_home.py",
-    2: "backhome2.py",
-    3: "backhome3.py",
+    2: "aubo_robot_2_back_home.py",
+    3: "aubo_robot_3_back_home.py",
 }
 
 # Hook-axis correction outside this absolute limit is shown as an operator warning.
@@ -147,4 +147,4 @@ HOOK_CORRECTION_LIMIT_DEG = 12.0
 ADMIN_PASSWORD = "JINCAI"
 
 # 1: retain the synthetic MegaPose input; 0: use the live RealSense MegaPose process.
-USE_FAKE_MEGAPOSE = 0
+USE_FAKE_MEGAPOSE = 1
