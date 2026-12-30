@@ -91,6 +91,7 @@ class TrajectoryVisualizationManager(QObject):
         self._conveyor_velocity_x = None
         self._active_products = {}
         self._next_product_marker_id = 0
+        self._product_preview_visible = False
         self._visualization_paused = False
         self._start_armed = False
 
@@ -206,6 +207,7 @@ class TrajectoryVisualizationManager(QObject):
                 self._selected_product_name = name
                 self._active_products.clear()
                 self._next_product_marker_id = 0
+                self._product_preview_visible = True
                 self._product_pose = (
                     INITIAL_PRODUCT_POSITION,
                     self._quaternion_from_rpy(*INITIAL_PRODUCT_RPY),
@@ -430,6 +432,7 @@ class TrajectoryVisualizationManager(QObject):
             entry_event["monotonic_timestamp"] = crossing_time
             entry_event["entry_timestamp"] = crossing_time
 
+            self._product_preview_visible = False
             marker_id = self._next_product_marker_id
             self._next_product_marker_id += 1
             marker = copy.deepcopy(self._product_marker)
@@ -518,6 +521,7 @@ class TrajectoryVisualizationManager(QObject):
             quaternion = self._quaternion_from_rpy(*INITIAL_PRODUCT_RPY)
             self._delete_active_product_markers_locked()
             self._active_products.clear()
+            self._product_preview_visible = True
             self._product_pose = (INITIAL_PRODUCT_POSITION, quaternion)
             self._conveyor_motion_x = INITIAL_PRODUCT_POSITION[0]
             self._conveyor_motion_y = INITIAL_PRODUCT_POSITION[1]
@@ -540,6 +544,7 @@ class TrajectoryVisualizationManager(QObject):
         with self._lock:
             self._delete_active_product_markers_locked()
             self._active_products.clear()
+            self._product_preview_visible = False
             self._product_marker = None
             self._product_pose = None
             self._trajectory_markers = {robot: [] for robot in ACTIVE_ROBOTS}
@@ -666,6 +671,26 @@ class TrajectoryVisualizationManager(QObject):
                     transform.transform.rotation.w,
                 ) = product["quaternion"]
                 transforms.append(transform)
+
+            # Keep the initial preview visible only until the first entry event
+            # (or after RESET). Never resurrect it after all conveyor objects exit.
+            if not self._active_products and self._product_preview_visible and self._product_pose is not None:
+                position, quaternion = self._product_pose
+                transform = self._transform_stamped_type()
+                transform.header.stamp = self._node.get_clock().now().to_msg()
+                transform.header.frame_id = "world"
+                transform.child_frame_id = self.PRODUCT_TF_FRAME
+                transform.transform.translation.x = position[0]
+                transform.transform.translation.y = position[1]
+                transform.transform.translation.z = position[2]
+                (
+                    transform.transform.rotation.x,
+                    transform.transform.rotation.y,
+                    transform.transform.rotation.z,
+                    transform.transform.rotation.w,
+                ) = quaternion
+                transforms.append(transform)
+
             if deletes:
                 self._publish_product_deletes(deletes)
         if transforms:
@@ -728,7 +753,7 @@ class TrajectoryVisualizationManager(QObject):
                         for product in self._active_products.values():
                             product["marker"].header.stamp = stamp
                             array.markers.append(product["marker"])
-                    elif self._product_marker is not None:
+                    elif self._product_preview_visible and self._product_marker is not None:
                         self._product_marker.header.stamp = stamp
                         array.markers.append(self._product_marker)
 
