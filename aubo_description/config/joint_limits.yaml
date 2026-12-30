@@ -1,0 +1,49 @@
+# Preliminary MoveIt velocity limits copied from aubo_cell_macro.xacro.
+# Position bounds currently come from URDF. The current URDF uses +/- 2*pi;
+# these must be reconciled against ARCS getJointMinPositions()/getJointMaxPositions()
+# before enabling SDK execution of any planned trajectory.
+#
+# Acceleration limits are intentionally not invented here. They must be obtained
+# from the connected ARCS controller before time-parameterized SDK execution.
+
+joint_limits:
+  robot1_shoulder_joint: &aubo_i5_large_joint
+    has_velocity_limits: true
+    max_velocity: 2.5964
+  robot1_upperArm_joint:
+    <<: *aubo_i5_large_joint
+  robot1_foreArm_joint:
+    <<: *aubo_i5_large_joint
+  robot1_wrist1_joint: &aubo_i5_wrist_joint
+    has_velocity_limits: true
+    max_velocity: 3.1105
+  robot1_wrist2_joint:
+    <<: *aubo_i5_wrist_joint
+  robot1_wrist3_joint:
+    <<: *aubo_i5_wrist_joint
+
+  robot2_shoulder_joint:
+    <<: *aubo_i5_large_joint
+  robot2_upperArm_joint:
+    <<: *aubo_i5_large_joint
+  robot2_foreArm_joint:
+    <<: *aubo_i5_large_joint
+  robot2_wrist1_joint:
+    <<: *aubo_i5_wrist_joint
+  robot2_wrist2_joint:
+    <<: *aubo_i5_wrist_joint
+  robot2_wrist3_joint:
+    <<: *aubo_i5_wrist_joint
+
+  robot3_shoulder_joint:
+    <<: *aubo_i5_large_joint
+  robot3_upperArm_joint:
+    <<: *aubo_i5_large_joint
+  robot3_foreArm_joint:
+    <<: *aubo_i5_large_joint
+  robot3_wrist1_joint:
+    <<: *aubo_i5_wrist_joint
+  robot3_wrist2_joint:
+    <<: *aubo_i5_wrist_joint
+  robot3_wrist3_joint:
+    <<: *aubo_i5_wrist_joint
