@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://wiki.ros.org/xacro">
   <!-- One prefixed AUBO i5 model attached to the shared world frame. -->
-  <xacro:macro name="aubo_cell_robot" params="prefix x y z roll pitch yaw tool_parent_link">
+  <xacro:macro name="aubo_cell_robot" params="prefix x y z roll pitch yaw tool_parent_link bottom_mesh">
 <link name="${prefix}base_link">
     <inertial>
       <origin xyz="0.000129 0.001249 0.016678" rpy="0 0 0" />
@@ -47,6 +47,29 @@
       </geometry>
     </collision>
   </link>
+
+  <!-- Fixed installation stand. The STL source is authored in millimeters. -->
+  <link name="${prefix}bottom_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://aubo_description/meshes/${bottom_mesh}"
+              scale="0.001 0.001 0.001"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://aubo_description/meshes/${bottom_mesh}"
+              scale="0.001 0.001 0.001"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="${prefix}bottom_fixed_joint" type="fixed">
+    <parent link="${prefix}base_link"/>
+    <child link="${prefix}bottom_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
 
   <joint name="${prefix}shoulder_joint" type="revolute">
     <origin xyz="0 0 0.122" rpy="0 0 3.1415926535897932384626433832795" />
