@@ -73,7 +73,7 @@ AUBO_USE_FAKE_JOINT_STATES = False
 ROBOT_BASE_POSES = {
     1: ((0.9400, 0.6400, 0.8000), (0.0, 0.0, 0.0)),
     2: ((0.3950, -0.5000, 0.5000), (0.0, 0.0, 180.0)),
-    3: ((1.7000, -0.4500, 0.8000), (0.0, 0.0, 180.0)),
+    3: ((1.7000, -0.5500, 0.8000), (0.0, 0.0, 180.0)),
 }
 
 # Robot model file (without extension) and model-specific tool/root frames.
@@ -102,9 +102,24 @@ ROBOT_START_X = {
     3: 1.883,
 }
 
-PRODUCT_INFEED_X = 0.0
+PRODUCT_INFEED_X = -0.3
 MEGAPOSE_ENTRY_X = PRODUCT_INFEED_X
-CONVEYOR_MAX_X = 5.1
+CONVEYOR_MAX_X = 10.1
+
+# Collision objects added to the shared MoveIt Planning Scene.
+# Coordinates and dimensions are in meters in the world frame.
+# Edit these values to move or resize the wall without changing the ROS node.
+COLLISION_WALL = {
+    "enabled": True,
+    "name": "collision_wall_y_075",
+    "frame_id": "world",
+    "x_min": -0.5,
+    "x_max": 5.1,
+    "y_center": 0.80,
+    "z_min": 0.0,
+    "z_max": 2.2,
+    "thickness": 0.05,
+}
 
 # TF frame IDs are prefixed directly in the shared multi-robot cell Xacro.
 # Trajectory markers and TCP measurements use each robot's base frame and spray TCP.

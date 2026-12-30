@@ -179,6 +179,18 @@ public:
       }
     }
 
+    auto * collision_wall_markers = manager_->createDisplay(
+      "rviz_default_plugins/MarkerArray", "Collision Wall", true);
+    if (collision_wall_markers == nullptr) {
+      throw std::runtime_error(
+        "Could not create the RViz collision wall MarkerArray display.");
+    }
+    collision_wall_markers->setTopic(
+      "/collision_wall/marker_array",
+      "visualization_msgs/msg/MarkerArray");
+    collision_wall_markers->setEnabled(false);
+    collision_wall_markers->setEnabled(true);
+
     auto * move_camera =
       manager_->getToolManager()->addTool("rviz_default_plugins/MoveCamera");
     manager_->getToolManager()->setDefaultTool(move_camera);

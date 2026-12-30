@@ -13,11 +13,21 @@
   <test_depend condition="$ROS_VERSION == 2">ament_lint_auto</test_depend>
   <test_depend condition="$ROS_VERSION == 2">ament_lint_common</test_depend>
   <exec_depend>urdf</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <build_depend condition="$ROS_VERSION == 2">qtbase5-dev</build_depend>
   <depend condition="$ROS_VERSION == 2">rclcpp</depend>
   <depend condition="$ROS_VERSION == 2">rviz_common</depend>
   <depend condition="$ROS_VERSION == 2">rviz_rendering</depend>
   <depend condition="$ROS_VERSION == 2">rviz_default_plugins</depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_ros_move_group</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_kinematics</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_planners_ompl</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">rclpy</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_msgs</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">shape_msgs</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">geometry_msgs</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">visualization_msgs</exec_depend>
   <export>
     <rviz plugin="${prefix}/plugin_description.xml"/>
     <build_type condition="$ROS_VERSION == 1">catkin</build_type>

@@ -2,6 +2,9 @@ import math
 import sys
 from pathlib import Path
 
+import yaml
+from ament_index_python.packages import get_package_share_directory
+
 from launch import LaunchDescription
 from launch.actions import OpaqueFunction, SetEnvironmentVariable
 from launch.substitutions import Command, FindExecutable, PathJoinSubstitution
@@ -21,6 +24,7 @@ from aubo_station.config import (
     ROBOT_TOOL_PARENT_LINKS,
     ROBOT_TOPICS,
     AUBO_USE_FAKE_JOINT_STATES,
+    COLLISION_WALL,
 )
 
 
@@ -101,6 +105,70 @@ def _launch_setup(context, *args, **kwargs):
         )
     }
 
+    # Generate the matching semantic model using the same enabled-robot set.
+    srdf_path = PathJoinSubstitution([
+        FindPackageShare("aubo_description"),
+        "urdf", "xacro", "inc", "aubo_cell.srdf.xacro",
+    ])
+    semantic_command = [FindExecutable(name="xacro"), " ", srdf_path]
+    for robot in supported_robots:
+        semantic_command.extend([
+            " ",
+            f"robot{robot}_enabled:={'true' if robot in active_robots else 'false'}",
+        ])
+    robot_description_semantic_content = Command(semantic_command)
+    robot_description_semantic = {
+        "robot_description_semantic": ParameterValue(
+            robot_description_semantic_content,
+            value_type=str,
+        )
+    }
+
+    # Load MoveIt configuration under the parameter namespaces expected by Humble.
+    config_dir = Path(get_package_share_directory("aubo_description")) / "config"
+    kinematics_config = yaml.safe_load(
+        (config_dir / "kinematics.yaml").read_text(encoding="utf-8")
+    )
+    joint_limits_config = yaml.safe_load(
+        (config_dir / "joint_limits.yaml").read_text(encoding="utf-8")
+    )
+    ompl_config = yaml.safe_load(
+        (config_dir / "ompl_planning.yaml").read_text(encoding="utf-8")
+    )
+    planning_pipelines_config = {
+        "default_planning_pipeline": "ompl",
+        "planning_pipelines": ["ompl"],
+        "ompl": ompl_config,
+    }
+
+    # Run one independent planning server per active robot.
+    # Each server owns its planning pipeline and serves its namespaced action.
+    move_group_nodes = [
+        Node(
+            package="moveit_ros_move_group",
+            executable="move_group",
+            namespace=f"robot{robot}",
+            output="both",
+            parameters=[
+                robot_description,
+                robot_description_semantic,
+                {"robot_description_kinematics": kinematics_config},
+                {"robot_description_planning": joint_limits_config},
+                planning_pipelines_config,
+                # MoveIt is a planner only. The AUBO SDK remains the sole executor.
+                {"allow_trajectory_execution": False},
+                {
+                    "publish_planning_scene": True,
+                    "publish_geometry_updates": True,
+                    "publish_state_updates": True,
+                    "publish_transforms_updates": True,
+                },
+            ],
+            remappings=[("/move_action", f"/robot{robot}/move_action")],
+        )
+        for robot in active_robots
+    ]
+
     actions = [
         SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=""),
         SetEnvironmentVariable(name="AUBO_RVIZ_ROBOT_IDS", value=",".join(str(robot) for robot in active_robots)),
@@ -125,7 +193,28 @@ def _launch_setup(context, *args, **kwargs):
             )
         )
 
+    collision_wall_node = Node(
+        package="aubo_description",
+        executable="aubo_planning_scene_wall.py",
+        name="planning_scene_wall",
+        output="both",
+        parameters=[{
+            "enabled": COLLISION_WALL["enabled"],
+            "active_robots": list(active_robots),
+            "frame_id": COLLISION_WALL["frame_id"],
+            "object_id": COLLISION_WALL["name"],
+            "x_min": COLLISION_WALL["x_min"],
+            "x_max": COLLISION_WALL["x_max"],
+            "y_center": COLLISION_WALL["y_center"],
+            "z_min": COLLISION_WALL["z_min"],
+            "z_max": COLLISION_WALL["z_max"],
+            "thickness": COLLISION_WALL["thickness"],
+        }],
+    )
+
     actions.extend([
+        *move_group_nodes,
+        collision_wall_node,
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
@@ -138,6 +227,11 @@ def _launch_setup(context, *args, **kwargs):
             executable="aubo_rviz_renderpanel_host",
             name="aubo_rviz_renderpanel_host",
             output="both",
+            parameters=[
+                robot_description,
+                robot_description_semantic,
+                {"robot_description_kinematics": kinematics_config},
+            ],
         ),
     ])
     return actions

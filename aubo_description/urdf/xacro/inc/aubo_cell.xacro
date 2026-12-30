@@ -34,16 +34,16 @@
   <xacro:if value="$(arg robot1_enabled)">
     <xacro:aubo_cell_robot prefix="robot1_" x="$(arg robot1_x)" y="$(arg robot1_y)" z="$(arg robot1_z)"
       roll="$(arg robot1_roll)" pitch="$(arg robot1_pitch)" yaw="$(arg robot1_yaw)"
-      tool_parent_link="$(arg robot1_tool_parent_link)"/>
+      tool_parent_link="$(arg robot1_tool_parent_link)" bottom_mesh="robot1_bottom.STL" bottom_height="0.8"/>
   </xacro:if>
   <xacro:if value="$(arg robot2_enabled)">
     <xacro:aubo_cell_robot prefix="robot2_" x="$(arg robot2_x)" y="$(arg robot2_y)" z="$(arg robot2_z)"
       roll="$(arg robot2_roll)" pitch="$(arg robot2_pitch)" yaw="$(arg robot2_yaw)"
-      tool_parent_link="$(arg robot2_tool_parent_link)"/>
+      tool_parent_link="$(arg robot2_tool_parent_link)" bottom_mesh="robot2_bottom.STL" bottom_height="0.5"/>
   </xacro:if>
   <xacro:if value="$(arg robot3_enabled)">
     <xacro:aubo_cell_robot prefix="robot3_" x="$(arg robot3_x)" y="$(arg robot3_y)" z="$(arg robot3_z)"
       roll="$(arg robot3_roll)" pitch="$(arg robot3_pitch)" yaw="$(arg robot3_yaw)"
-      tool_parent_link="$(arg robot3_tool_parent_link)"/>
+      tool_parent_link="$(arg robot3_tool_parent_link)" bottom_mesh="robot3_bottom.STL" bottom_height="0.8"/>
   </xacro:if>
 </robot>
