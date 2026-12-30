@@ -12,6 +12,7 @@
     </group>
 
     <!-- Exclude only directly connected links from self-collision checking. -->
+    <disable_collisions link1="${prefix}base_link" link2="${prefix}bottom_link" reason="Adjacent"/>
     <disable_collisions link1="${prefix}base_link" link2="${prefix}shoulder_Link" reason="Adjacent"/>
     <disable_collisions link1="${prefix}shoulder_Link" link2="${prefix}upperArm_Link" reason="Adjacent"/>
     <disable_collisions link1="${prefix}upperArm_Link" link2="${prefix}foreArm_Link" reason="Adjacent"/>
