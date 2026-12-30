@@ -73,7 +73,7 @@ AUBO_USE_FAKE_JOINT_STATES = False
 ROBOT_BASE_POSES = {
     1: ((0.9400, 0.6400, 0.8000), (0.0, 0.0, 0.0)),
     2: ((0.3950, -0.5000, 0.5000), (0.0, 0.0, 180.0)),
-    3: ((1.7000, -0.4500, 0.8000), (0.0, 0.0, 180.0)),
+    3: ((1.7000, -0.5500, 0.8000), (0.0, 0.0, 180.0)),
 }
 
 # Robot model file (without extension) and model-specific tool/root frames.
@@ -102,9 +102,9 @@ ROBOT_START_X = {
     3: 1.883,
 }
 
-PRODUCT_INFEED_X = 0.0
+PRODUCT_INFEED_X = -0.3
 MEGAPOSE_ENTRY_X = PRODUCT_INFEED_X
-CONVEYOR_MAX_X = 5.1
+CONVEYOR_MAX_X = 10.1
 
 # TF frame IDs are prefixed directly in the shared multi-robot cell Xacro.
 # Trajectory markers and TCP measurements use each robot's base frame and spray TCP.
