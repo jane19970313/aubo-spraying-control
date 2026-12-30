@@ -45,7 +45,7 @@ if (DEFINED ENV{ROS_DISTRO})
           set(ament_cmake_cpplint_FOUND TRUE)
           ament_lint_auto_find_test_dependencies()
         endif()
-        install(DIRECTORY launch meshes urdf rviz
+        install(DIRECTORY launch meshes urdf rviz config
           DESTINATION share/${PROJECT_NAME}/)
         install(PROGRAMS scripts/calibrate_urdf_dh.py
           DESTINATION lib/${PROJECT_NAME})
