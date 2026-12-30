@@ -179,6 +179,15 @@ public:
       }
     }
 
+    // Load MoveIt's native Motion Planning display into this RenderPanel.
+    auto * motion_planning = manager_->createDisplay(
+      "moveit_rviz_plugin/MotionPlanning", "MoveIt Motion Planning", true);
+    if (motion_planning == nullptr) {
+      throw std::runtime_error(
+        "Could not create the MoveIt MotionPlanning display. "
+        "Check that moveit_ros_visualization is installed.");
+    }
+
     auto * move_camera =
       manager_->getToolManager()->addTool("rviz_default_plugins/MoveCamera");
     manager_->getToolManager()->setDefaultTool(move_camera);
@@ -226,9 +235,21 @@ public:
   }
 
   rviz_common::PanelDockWidget * addPane(
-    const QString &, QWidget *, Qt::DockWidgetArea, bool) override
+    const QString & name, QWidget * pane, Qt::DockWidgetArea area, bool) override
   {
-    return nullptr;
+    if (pane == nullptr) {
+      return nullptr;
+    }
+
+    auto * dock = new rviz_common::PanelDockWidget(name);
+    dock->setObjectName(name);
+    dock->setContentWidget(pane);
+    addDockWidget(area, dock);
+
+    // Keep the MoveIt controls inside the existing HMI window.
+    dock->setFloating(false);
+    dock->show();
+    return dock;
   }
 
   void setStatus(const QString &) override
