@@ -7,6 +7,7 @@ when the product pose changes. This service is visualization-only: it does
 not register collision objects or send commands to any robot.
 """
 
+import copy
 import csv
 import math
 import threading
@@ -75,6 +76,7 @@ class TrajectoryVisualizationManager(QObject):
         self._point_type = None
         self._lock = threading.RLock()
         self._product_marker = None
+        self._active_products = {}
         self._trajectory_markers = {robot: [] for robot in ACTIVE_ROBOTS}
         self._clear_pending = {robot: False for robot in ACTIVE_ROBOTS}
         self._selected_product_name = None
@@ -87,6 +89,8 @@ class TrajectoryVisualizationManager(QObject):
         self._conveyor_motion_quaternion = None
         self._conveyor_motion_last_time = None
         self._conveyor_velocity_x = None
+        self._active_products = {}
+        self._next_product_marker_id = 0
         self._visualization_paused = False
         self._start_armed = False
 
@@ -200,6 +204,8 @@ class TrajectoryVisualizationManager(QObject):
 
             with self._lock:
                 self._selected_product_name = name
+                self._active_products.clear()
+                self._next_product_marker_id = 0
                 self._product_pose = (
                     INITIAL_PRODUCT_POSITION,
                     self._quaternion_from_rpy(*INITIAL_PRODUCT_RPY),
@@ -424,19 +430,29 @@ class TrajectoryVisualizationManager(QObject):
             entry_event["monotonic_timestamp"] = crossing_time
             entry_event["entry_timestamp"] = crossing_time
 
-            self._product_pose = ((MEGAPOSE_ENTRY_X, y, z), quaternion)
-            self._conveyor_motion_x = MEGAPOSE_ENTRY_X
-            self._conveyor_motion_y = y
-            self._conveyor_motion_z = z
-            self._conveyor_motion_quaternion = quaternion
-            self._conveyor_velocity_x = velocity[0] if velocity_valid else None
-            self._conveyor_motion_last_time = time.monotonic()
-            self._conveyor_motion_active = (
-                self._conveyor_velocity_x is not None and self._conveyor_velocity_x > 0.0
-            )
+            marker_id = self._next_product_marker_id
+            self._next_product_marker_id += 1
+            marker = copy.deepcopy(self._product_marker)
+            marker.ns = "operator_station_product"
+            marker.id = marker_id
+            tf_frame = f"{self.PRODUCT_TF_FRAME}_{marker_id}"
+            marker.header.frame_id = tf_frame
+            self._active_products[object_id] = {
+                "marker": marker,
+                "marker_id": marker_id,
+                "tf_frame": tf_frame,
+                "x": MEGAPOSE_ENTRY_X,
+                "y": y,
+                "z": z,
+                "quaternion": quaternion,
+                "velocity_x": velocity[0] if velocity_valid else None,
+                "last_time": time.monotonic(),
+                "moving": velocity_valid and velocity[0] > 0.0,
+            }
 
         if reset_actual_paths:
             self._publish_all()
+        self._publish_all()
         self.entry_crossed.emit(entry_event)
         self.status_changed.emit(
             f"Object {object_id} crossed entry X={MEGAPOSE_ENTRY_X:.3f} m; "
@@ -462,47 +478,36 @@ class TrajectoryVisualizationManager(QObject):
         return True
 
     def pause_product_motion(self):
-        """Freeze the visualized product at its current simulated conveyor position."""
+        """Freeze every active STL instance at its current conveyor position."""
         now = time.monotonic()
         with self._lock:
-            if self._conveyor_motion_active and self._conveyor_motion_x is not None:
-                previous_time = self._conveyor_motion_last_time or now
-                elapsed = max(0.0, now - previous_time)
-                speed_x = self._conveyor_velocity_x or 0.0
-                self._conveyor_motion_x = min(
-                    CONVEYOR_MAX_X, self._conveyor_motion_x + speed_x * elapsed
-                )
-                if self._product_pose is not None:
-                    _, quaternion = self._product_pose
-                    self._product_pose = (
-                        (
-                            self._conveyor_motion_x,
-                            self._conveyor_motion_y,
-                            self._conveyor_motion_z,
-                        ),
-                        quaternion,
-                    )
-            self._conveyor_motion_active = False
-            self._conveyor_motion_last_time = None
+            for product in self._active_products.values():
+                if product["moving"]:
+                    elapsed = max(0.0, now - product["last_time"])
+                    product["x"] += product["velocity_x"] * elapsed
+                    product["last_time"] = now
+                    if product["x"] >= CONVEYOR_MAX_X:
+                        product["x"] = CONVEYOR_MAX_X
+                product["moving"] = False
             self._visualization_paused = True
         self._publish_product_transform()
-        self.status_changed.emit("Product visualization paused at its current conveyor position.")
+        self.status_changed.emit("All product visualizations paused at their current conveyor positions.")
 
     def resume_product_motion(self):
-        """Resume the visualized conveyor from the frozen product position."""
+        """Resume all remaining STL instances from their frozen positions."""
         with self._lock:
             if self._product_pose is None or not self._start_armed:
                 return False
+            now = time.monotonic()
             self._visualization_paused = False
-            if (
-                self._conveyor_motion_x is not None
-                and self._conveyor_velocity_x is not None
-                and self._conveyor_velocity_x > 0.0
-                and self._conveyor_motion_x < CONVEYOR_MAX_X
-            ):
-                self._conveyor_motion_last_time = time.monotonic()
-                self._conveyor_motion_active = True
-        self.status_changed.emit("Product visualization resumed from its saved conveyor position.")
+            for product in self._active_products.values():
+                product["last_time"] = now
+                product["moving"] = (
+                    product["velocity_x"] is not None
+                    and product["velocity_x"] > 0.0
+                    and product["x"] < CONVEYOR_MAX_X
+                )
+        self.status_changed.emit("Product visualizations resumed from their saved conveyor positions.")
         return True
 
     def reset_product_pose(self):
@@ -511,6 +516,8 @@ class TrajectoryVisualizationManager(QObject):
             if self._product_marker is None:
                 return False
             quaternion = self._quaternion_from_rpy(*INITIAL_PRODUCT_RPY)
+            self._delete_active_product_markers_locked()
+            self._active_products.clear()
             self._product_pose = (INITIAL_PRODUCT_POSITION, quaternion)
             self._conveyor_motion_x = INITIAL_PRODUCT_POSITION[0]
             self._conveyor_motion_y = INITIAL_PRODUCT_POSITION[1]
@@ -524,12 +531,15 @@ class TrajectoryVisualizationManager(QObject):
             self._last_megapose_sample_by_object.clear()
             self._seen_entry_objects.clear()
         self._publish_product_transform()
+        self._publish_all()
         self.status_changed.emit("Product visualization returned to its configured INITIAL pose.")
         return True
 
     def clear(self):
         """Remove the current product and all three trajectory marker sets from RViz."""
         with self._lock:
+            self._delete_active_product_markers_locked()
+            self._active_products.clear()
             self._product_marker = None
             self._product_pose = None
             self._trajectory_markers = {robot: [] for robot in ACTIVE_ROBOTS}
@@ -620,47 +630,68 @@ class TrajectoryVisualizationManager(QObject):
         return self._paint_visualizer.create_trajectory_markers(robot, points)
 
     def _publish_product_transform(self):
-        """Broadcast the moving product frame without reloading its STL marker."""
+        """Update and broadcast each independent product STL instance."""
         if self._node is None or self._tf_broadcaster is None:
             return
+        deletes = []
         with self._lock:
-            if self._product_pose is None:
-                return
-            if self._conveyor_motion_active:
-                now = time.monotonic()
-                previous_time = self._conveyor_motion_last_time or now
-                elapsed = max(0.0, now - previous_time)
-                speed_x = self._conveyor_velocity_x or 0.0
-                next_x = self._conveyor_motion_x + speed_x * elapsed
-                if speed_x <= 0.0:
-                    self._conveyor_motion_active = False
-                    self._conveyor_motion_last_time = None
-                elif next_x >= CONVEYOR_MAX_X:
-                    self._conveyor_motion_x = CONVEYOR_MAX_X
-                    self._conveyor_motion_active = False
-                    self._conveyor_motion_last_time = None
-                else:
-                    self._conveyor_motion_x = next_x
-                    self._conveyor_motion_last_time = now
-                self._product_pose = (
-                    (self._conveyor_motion_x, self._conveyor_motion_y, self._conveyor_motion_z),
-                    self._conveyor_motion_quaternion,
-                )
-            position, quaternion = self._product_pose
-            transform = self._transform_stamped_type()
-            transform.header.stamp = self._node.get_clock().now().to_msg()
-            transform.header.frame_id = "world"
-            transform.child_frame_id = self.PRODUCT_TF_FRAME
-            transform.transform.translation.x = position[0]
-            transform.transform.translation.y = position[1]
-            transform.transform.translation.z = position[2]
-            (
-                transform.transform.rotation.x,
-                transform.transform.rotation.y,
-                transform.transform.rotation.z,
-                transform.transform.rotation.w,
-            ) = quaternion
-            self._tf_broadcaster.sendTransform(transform)
+            now = time.monotonic()
+            transforms = []
+            for object_id, product in list(self._active_products.items()):
+                if product["moving"]:
+                    elapsed = max(0.0, now - product["last_time"])
+                    product["x"] += product["velocity_x"] * elapsed
+                    product["last_time"] = now
+                if product["x"] >= CONVEYOR_MAX_X:
+                    product["x"] = CONVEYOR_MAX_X
+                    delete = self._marker_type()
+                    delete.header.frame_id = product["tf_frame"]
+                    delete.ns = product["marker"].ns
+                    delete.id = product["marker_id"]
+                    delete.action = self._marker_type.DELETE
+                    deletes.append(delete)
+                    del self._active_products[object_id]
+                    continue
+                transform = self._transform_stamped_type()
+                transform.header.stamp = self._node.get_clock().now().to_msg()
+                transform.header.frame_id = "world"
+                transform.child_frame_id = product["tf_frame"]
+                transform.transform.translation.x = product["x"]
+                transform.transform.translation.y = product["y"]
+                transform.transform.translation.z = product["z"]
+                (
+                    transform.transform.rotation.x,
+                    transform.transform.rotation.y,
+                    transform.transform.rotation.z,
+                    transform.transform.rotation.w,
+                ) = product["quaternion"]
+                transforms.append(transform)
+            if deletes:
+                self._publish_product_deletes(deletes)
+        if transforms:
+            self._tf_broadcaster.sendTransform(transforms)
+
+    def _publish_product_deletes(self, markers):
+        """Delete only the expired product instances, preserving all other RViz markers."""
+        if not self._publishers or not ACTIVE_ROBOTS:
+            return
+        array = self._marker_array_type()
+        array.markers.extend(markers)
+        self._publishers[ACTIVE_ROBOTS[0]].publish(array)
+
+    def _delete_active_product_markers_locked(self):
+        """Queue targeted DELETE actions for all currently active STL instances."""
+        if not self._active_products or self._marker_type is None:
+            return
+        deletes = []
+        for product in self._active_products.values():
+            marker = self._marker_type()
+            marker.header.frame_id = product["tf_frame"]
+            marker.ns = product["marker"].ns
+            marker.id = product["marker_id"]
+            marker.action = self._marker_type.DELETE
+            deletes.append(marker)
+        self._publish_product_deletes(deletes)
 
     def publish_now(self):
         """Re-send all cached markers when the embedded RViz display becomes ready."""
@@ -692,9 +723,14 @@ class TrajectoryVisualizationManager(QObject):
                     array.markers.append(delete)
                     self._clear_pending[robot] = False
 
-                if robot == ACTIVE_ROBOTS[0] and self._product_marker is not None:
-                    self._product_marker.header.stamp = stamp
-                    array.markers.append(self._product_marker)
+                if robot == ACTIVE_ROBOTS[0]:
+                    if self._active_products:
+                        for product in self._active_products.values():
+                            product["marker"].header.stamp = stamp
+                            array.markers.append(product["marker"])
+                    elif self._product_marker is not None:
+                        self._product_marker.header.stamp = stamp
+                        array.markers.append(self._product_marker)
 
                 # Publish cached markers immediately. RViz may initially lack TF;
                 # the periodic replay retries them after the shared TF tree is ready.
