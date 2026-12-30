@@ -18,6 +18,10 @@
   <depend condition="$ROS_VERSION == 2">rviz_common</depend>
   <depend condition="$ROS_VERSION == 2">rviz_rendering</depend>
   <depend condition="$ROS_VERSION == 2">rviz_default_plugins</depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_ros_move_group</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_kinematics</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_planners_ompl</exec_depend>
+  <exec_depend condition="$ROS_VERSION == 2">moveit_ros_visualization</exec_depend>
   <export>
     <rviz plugin="${prefix}/plugin_description.xml"/>
     <build_type condition="$ROS_VERSION == 1">catkin</build_type>
