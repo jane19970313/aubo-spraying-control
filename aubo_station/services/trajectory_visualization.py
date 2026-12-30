@@ -432,6 +432,10 @@ class TrajectoryVisualizationManager(QObject):
             entry_event["monotonic_timestamp"] = crossing_time
             entry_event["entry_timestamp"] = crossing_time
 
+            # RESET may have restored the stationary preview marker. Remove that
+            # exact RViz marker before publishing the first conveyor instance.
+            if self._product_preview_visible:
+                self._delete_product_preview_marker_locked()
             self._product_preview_visible = False
             marker_id = self._next_product_marker_id
             self._next_product_marker_id += 1
@@ -703,6 +707,17 @@ class TrajectoryVisualizationManager(QObject):
         array = self._marker_array_type()
         array.markers.extend(markers)
         self._publishers[ACTIVE_ROBOTS[0]].publish(array)
+
+    def _delete_product_preview_marker_locked(self):
+        """Delete the stationary initial-preview marker without touching path markers."""
+        if self._product_marker is None or self._marker_type is None:
+            return
+        marker = self._marker_type()
+        marker.header.frame_id = self._product_marker.header.frame_id
+        marker.ns = self._product_marker.ns
+        marker.id = self._product_marker.id
+        marker.action = self._marker_type.DELETE
+        self._publish_product_deletes([marker])
 
     def _delete_active_product_markers_locked(self):
         """Queue targeted DELETE actions for all currently active STL instances."""
