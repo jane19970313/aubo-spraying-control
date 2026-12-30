@@ -53,14 +53,14 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://aubo_description/meshes/${bottom_mesh}"
+        <mesh filename="package://aubo_description/meshes/bottom_frame/${bottom_mesh}"
               scale="0.001 0.001 0.001"/>
       </geometry>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="package://aubo_description/meshes/${bottom_mesh}"
+        <mesh filename="package://aubo_description/meshes/bottom_frame/${bottom_mesh}"
               scale="0.001 0.001 0.001"/>
       </geometry>
     </collision>
