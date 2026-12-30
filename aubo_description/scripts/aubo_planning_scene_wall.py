@@ -6,6 +6,7 @@ from moveit_msgs.msg import CollisionObject, PlanningScene
 from moveit_msgs.srv import ApplyPlanningScene
 from rclpy.node import Node
 from shape_msgs.msg import SolidPrimitive
+from visualization_msgs.msg import Marker
 
 
 class PlanningSceneWall(Node):
@@ -22,7 +23,8 @@ class PlanningSceneWall(Node):
         self.declare_parameter("z_max", 2.2)
         self.declare_parameter("thickness", 0.05)
 
-        if not self.get_parameter("enabled").value:
+        self._enabled = self.get_parameter("enabled").value
+        if not self._enabled:
             self.get_logger().info("Planning-scene wall is disabled by configuration.")
             return
 
@@ -91,13 +93,40 @@ class PlanningSceneWall(Node):
             f"(thickness={thickness:.3f}), z=[{z_min:.3f}, {z_max:.3f}] m."
         )
 
+        # Publish a matching RViz marker; the CollisionObject above remains
+        # the authoritative geometry used by MoveIt collision checking.
+        self._marker_publisher = self.create_publisher(
+            Marker, "/planning_scene_collision_wall", 10
+        )
+        self._marker = Marker()
+        self._marker.header.frame_id = frame_id
+        self._marker.ns = "planning_scene_collision_objects"
+        self._marker.id = 1
+        self._marker.type = Marker.CUBE
+        self._marker.action = Marker.ADD
+        self._marker.pose = pose
+        self._marker.scale.x = size_x
+        self._marker.scale.y = thickness
+        self._marker.scale.z = size_z
+        self._marker.color.r = 0.95
+        self._marker.color.g = 0.25
+        self._marker.color.b = 0.12
+        self._marker.color.a = 0.35
+        self._marker_timer = self.create_timer(1.0, self._publish_marker)
+        self._publish_marker()
+
+    def _publish_marker(self):
+        self._marker.header.stamp = self.get_clock().now().to_msg()
+        self._marker_publisher.publish(self._marker)
+
 
 def main(args=None):
     rclpy.init(args=args)
     node = None
     try:
         node = PlanningSceneWall()
-        rclpy.spin_once(node, timeout_sec=0.1)
+        if node._enabled:
+            rclpy.spin(node)
     except Exception as exc:
         if node is not None:
             node.get_logger().error(str(exc))
