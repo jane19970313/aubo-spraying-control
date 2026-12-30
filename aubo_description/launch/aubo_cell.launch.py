@@ -200,6 +200,11 @@ def _launch_setup(context, *args, **kwargs):
             executable="aubo_rviz_renderpanel_host",
             name="aubo_rviz_renderpanel_host",
             output="both",
+            parameters=[
+                robot_description,
+                robot_description_semantic,
+                {"robot_description_kinematics": kinematics_config},
+            ],
         ),
     ])
     return actions
