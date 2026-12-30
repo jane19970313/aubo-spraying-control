@@ -1,11 +1,14 @@
-# MoveIt 2 OMPL planning pipeline for the shared AUBO cell.
+# MoveIt 2 Humble OMPL planning pipeline for the shared AUBO cell.
+# Time parameterization is applied before the resulting trajectory is returned.
 planning_plugin: ompl_interface/OMPLPlanner
 
 request_adapters: >-
+  default_planner_request_adapters/AddTimeOptimalParameterization
   default_planner_request_adapters/ResolveConstraintFrames
-  default_planner_request_adapters/ValidateWorkspaceBounds
-  default_planner_request_adapters/CheckStartStateBounds
-  default_planner_request_adapters/CheckStartStateCollision
+  default_planner_request_adapters/FixWorkspaceBounds
+  default_planner_request_adapters/FixStartStateBounds
+  default_planner_request_adapters/FixStartStateCollision
+  default_planner_request_adapters/FixStartStatePathConstraints
 
 start_state_max_bounds_error: 0.1
 
