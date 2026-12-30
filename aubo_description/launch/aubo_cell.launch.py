@@ -141,26 +141,33 @@ def _launch_setup(context, *args, **kwargs):
         "ompl": ompl_config,
     }
 
-    move_group_node = Node(
-        package="moveit_ros_move_group",
-        executable="move_group",
-        output="both",
-        parameters=[
-            robot_description,
-            robot_description_semantic,
-            {"robot_description_kinematics": kinematics_config},
-            {"robot_description_planning": joint_limits_config},
-            planning_pipelines_config,
-            # MoveIt is a planner only. The AUBO SDK remains the sole executor.
-            {"allow_trajectory_execution": False},
-            {
-                "publish_planning_scene": True,
-                "publish_geometry_updates": True,
-                "publish_state_updates": True,
-                "publish_transforms_updates": True,
-            },
-        ],
-    )
+    # Run one independent planning server per active robot.
+    # Each server owns its planning pipeline and serves its namespaced action.
+    move_group_nodes = [
+        Node(
+            package="moveit_ros_move_group",
+            executable="move_group",
+            namespace=f"robot{robot}",
+            output="both",
+            parameters=[
+                robot_description,
+                robot_description_semantic,
+                {"robot_description_kinematics": kinematics_config},
+                {"robot_description_planning": joint_limits_config},
+                planning_pipelines_config,
+                # MoveIt is a planner only. The AUBO SDK remains the sole executor.
+                {"allow_trajectory_execution": False},
+                {
+                    "publish_planning_scene": True,
+                    "publish_geometry_updates": True,
+                    "publish_state_updates": True,
+                    "publish_transforms_updates": True,
+                },
+            ],
+            remappings=[("/move_action", f"/robot{robot}/move_action")],
+        )
+        for robot in active_robots
+    ]
 
     actions = [
         SetEnvironmentVariable(name="AUBO_RVIZ_ROBOTS", value=""),
@@ -205,7 +212,7 @@ def _launch_setup(context, *args, **kwargs):
     )
 
     actions.extend([
-        move_group_node,
+        *move_group_nodes,
         collision_wall_node,
         Node(
             package="robot_state_publisher",
