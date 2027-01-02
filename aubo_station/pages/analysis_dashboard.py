@@ -3,10 +3,13 @@
 from pathlib import Path
 from datetime import datetime
 
-from ..config import LOG_DIRECTORY, ROBOT_STATUS_COLORS, ROBOT_STATUS_TEXTS
+from ..config import (
+    LOG_DIRECTORY, ROBOT_STATUS_COLORS, ROBOT_STATUS_TEXTS,
+    ROBOT_STATUS_SLOW_BLINK_HZ, ROBOT_STATUS_FAST_BLINK_HZ,
+)
 from ..services.log_manager import read_production_sessions
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -349,11 +352,12 @@ class RobotStatusCard(QFrame):
         status_layout.setSpacing(9)
         lamp = QLabel()
         lamp.setObjectName("RobotStatusLamp")
-        lamp.setFixedSize(16, 16)
+        lamp.setFixedSize(28, 28)
         lamp.setStyleSheet(
-            f"background:{status_color}; border:2px solid #D7E3E8; border-radius:8px;"
+            f"background:{status_color}; border:2px solid #172832; border-radius:14px;"
         )
         status_layout.addWidget(lamp)
+        self.status_lamp = lamp
         self.status_label = QLabel(ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"].upper())
         self.status_label.setObjectName("RobotState")
         self.status_label.setStyleSheet(f"color:{status_color};")
@@ -468,6 +472,9 @@ class AnalysisDashboard(QWidget):
         super().__init__(parent)
         self.setObjectName("AnalysisDashboard")
         self.robot_status_labels = {}
+        self.robot_status_lamps = {}
+        self.robot_status_timers = {}
+        self.robot_status_phases = {}
         self.production_records = _load_all_production_records()
         today = datetime.now().astimezone().date().isoformat()
         today_records = [item for item in self.production_records if item.get("date") == today]
@@ -508,6 +515,11 @@ class AnalysisDashboard(QWidget):
             card = RobotStatusCard(robot_data)
             robot_number = int(robot_data["name"].split()[-1])
             self.robot_status_labels[robot_number] = card.status_label
+            self.robot_status_lamps[robot_number] = card.status_lamp
+            timer = QTimer(self)
+            timer.timeout.connect(lambda number=robot_number: self._toggle_status_lamp(number))
+            self.robot_status_timers[robot_number] = timer
+            self.robot_status_phases[robot_number] = True
             top_row.addWidget(card, 1)
         root.addLayout(top_row, 3)
 
@@ -571,13 +583,38 @@ class AnalysisDashboard(QWidget):
         root.addLayout(bottom_row, 2)
 
     def set_robot_status(self, robot, result):
-        label = self.robot_status_labels.get(int(robot))
-        if label is None or not isinstance(result, dict):
+        robot = int(robot)
+        label = self.robot_status_labels.get(robot)
+        lamp = self.robot_status_lamps.get(robot)
+        timer = self.robot_status_timers.get(robot)
+        if label is None or lamp is None or timer is None or not isinstance(result, dict):
             return
-        label.setText(str(result.get("text", "Status unknown")).upper())
-        label.setStyleSheet(
-            f"color:{result.get('color', ROBOT_STATUS_COLORS['GRAY'])};"
+
+        color = str(result.get("color", ROBOT_STATUS_COLORS["GRAY"]))
+        display_mode = str(result.get("display_mode", "slow_blink"))
+        label.setText(str(result.get("text", ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"])).upper())
+        label.setStyleSheet(f"color:{color};")
+        lamp.setStyleSheet(
+            f"background:{color}; border:2px solid #172832; border-radius:14px;"
         )
+
+        timer.stop()
+        self.robot_status_phases[robot] = True
+        lamp.show()
+        if display_mode == "slow_blink":
+            hz = max(0.05, float(ROBOT_STATUS_SLOW_BLINK_HZ))
+            timer.start(max(1, round(500.0 / hz)))
+        elif display_mode == "fast_blink":
+            hz = max(0.05, float(ROBOT_STATUS_FAST_BLINK_HZ))
+            timer.start(max(1, round(500.0 / hz)))
+
+    def _toggle_status_lamp(self, robot):
+        lamp = self.robot_status_lamps.get(int(robot))
+        if lamp is None:
+            return
+        visible = not self.robot_status_phases.get(int(robot), True)
+        self.robot_status_phases[int(robot)] = visible
+        lamp.setVisible(visible)
 
     @staticmethod
     def _add_metric(layout, row, column, caption, value, unit):
