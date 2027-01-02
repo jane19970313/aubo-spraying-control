@@ -40,8 +40,8 @@ class AuboJointStateBridge(QThread):
         self.wait(5000)
 
     @staticmethod
-    def _read_robot_health(state):
-        """Return the ARCS safety condition without issuing any control command."""
+    def _read_motion_readiness(state):
+        """Evaluate only whether the existing START readiness gate is satisfied."""
         safety_value = state.getSafetyModeType()
         safety_mode = getattr(safety_value, "name", str(safety_value).rsplit(".", 1)[-1])
         robot_mode_value = state.getRobotModeType()
@@ -52,33 +52,27 @@ class AuboJointStateBridge(QThread):
         collision = bool(state.isCollisionOccurred())
         within_limits = bool(state.isWithinSafetyLimits())
         steady = bool(state.isSteady())
-        mode_text = robot_mode.strip().lower()
-        safety_text = safety_mode.strip().lower()
-        motion_ready = (mode_text == 'running' and safety_text == 'normal' and powered and steady and not collision and within_limits)
-        reasons = []
-        if mode_text != 'running': reasons.append(f'robot mode is {robot_mode}, not Running')
-        if safety_text != 'normal': reasons.append(f'safety mode is {safety_mode}')
-        if not powered: reasons.append('robot power is OFF')
-        if not steady: reasons.append('robot is not steady')
-        if collision: reasons.append('collision detected')
-        if not within_limits: reasons.append('outside safety limits')
-        motion_reason = 'ARCS motion state is ready.' if motion_ready else '; '.join(reasons)
-
-        details = (
-            f"Safety: {safety_mode}; Mode: {robot_mode}; "
-            f"Power: {'ON' if powered else 'OFF'}"
+        ready = (
+            robot_mode.strip().lower() == "running"
+            and safety_mode.strip().lower() == "normal"
+            and powered and steady and not collision and within_limits
         )
-        if safety_mode.strip().lower() != "normal" or collision or not within_limits:
-            reasons = []
-            if safety_mode.strip().lower() != "normal":
-                reasons.append(f"safety mode {safety_mode}")
-            if collision:
-                reasons.append("collision detected")
-            if not within_limits:
-                reasons.append("outside safety limits")
-            return "red", "SAFETY ALERT", details + "; " + ", ".join(reasons), motion_ready, motion_reason
-
-        return "green", "NORMAL", details, motion_ready, motion_reason
+        if ready:
+            return True, "ARCS motion state is ready."
+        reasons = []
+        if robot_mode.strip().lower() != "running":
+            reasons.append(f"robot mode is {robot_mode}, not Running")
+        if safety_mode.strip().lower() != "normal":
+            reasons.append(f"safety mode is {safety_mode}")
+        if not powered:
+            reasons.append("robot power is OFF")
+        if not steady:
+            reasons.append("robot is not steady")
+        if collision:
+            reasons.append("collision detected")
+        if not within_limits:
+            reasons.append("outside safety limits")
+        return False, "; ".join(reasons)
 
     @staticmethod
     def _disconnect(entry):
@@ -185,7 +179,7 @@ class AuboJointStateBridge(QThread):
                         except Exception as status_exc:
                             snapshot = {"connected": True, "reason": f"Status read incomplete: {status_exc}"}
                         self.robot_state_snapshot.emit(robot_number, snapshot)
-                        color, label, details, motion_ready, motion_reason = self._read_robot_health(state)
+                        motion_ready, motion_reason = self._read_motion_readiness(state)
                         self.motion_ready_changed.emit(robot_number, motion_ready, motion_reason)
                     except Exception as exc:
                         self._disconnect(entry)
