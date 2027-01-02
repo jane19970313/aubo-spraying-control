@@ -23,7 +23,7 @@ class AuboJointStateBridge(QThread):
     """Read-only bridge with independent reconnect handling for each robot."""
 
     connection_changed = Signal(bool, str)
-    robot_status_changed = Signal(int, str, str)
+    robot_state_snapshot = Signal(int, dict)
     motion_ready_changed = Signal(int, bool, str)
     error_occurred = Signal(str)
 
@@ -150,9 +150,7 @@ class AuboJointStateBridge(QThread):
                                 False,
                                 f"Robot {robot_number}: ARCS connection failed: {exc}",
                             )
-                            self.robot_status_changed.emit(
-                                robot_number, "unknown", "ARCS DISCONNECTED"
-                            )
+                            self.robot_state_snapshot.emit(robot_number, {"connected": False, "reason": str(exc)})
                             self.motion_ready_changed.emit(robot_number, False, "ARCS is disconnected.")
                             self.error_occurred.emit(
                                 f"Robot {robot_number}: {type(exc).__name__}: {exc}"
@@ -164,8 +162,30 @@ class AuboJointStateBridge(QThread):
                         positions, speeds = read_joint_state(state)
                         entry["positions"] = positions
                         entry["speeds"] = speeds
+                        try:
+                            runtime_machine = entry["rpc"].getRuntimeMachine()
+                            runtime_value = runtime_machine.getRuntimeState()
+                            runtime_state = getattr(runtime_value, "name", str(runtime_value).rsplit(".", 1)[-1])
+                        except Exception:
+                            runtime_state = "UNKNOWN"
+                        try:
+                            safety_value = state.getSafetyModeType()
+                            robot_mode_value = state.getRobotModeType()
+                            snapshot = {
+                                "connected": True,
+                                "safety_mode": getattr(safety_value, "name", str(safety_value).rsplit(".", 1)[-1]),
+                                "robot_mode": getattr(robot_mode_value, "name", str(robot_mode_value).rsplit(".", 1)[-1]),
+                                "runtime_state": runtime_state,
+                                "power_on": bool(state.isPowerOn()),
+                                "collision": bool(state.isCollisionOccurred()),
+                                "within_safety_limits": bool(state.isWithinSafetyLimits()),
+                                "steady": bool(state.isSteady()),
+                                "joint_speeds": list(speeds),
+                            }
+                        except Exception as status_exc:
+                            snapshot = {"connected": True, "reason": f"Status read incomplete: {status_exc}"}
+                        self.robot_state_snapshot.emit(robot_number, snapshot)
                         color, label, details, motion_ready, motion_reason = self._read_robot_health(state)
-                        self.robot_status_changed.emit(robot_number, color, f"{label} | {details}")
                         self.motion_ready_changed.emit(robot_number, motion_ready, motion_reason)
                     except Exception as exc:
                         self._disconnect(entry)
@@ -173,9 +193,7 @@ class AuboJointStateBridge(QThread):
                             False,
                             f"Robot {robot_number}: ARCS state read lost; reconnecting.",
                         )
-                        self.robot_status_changed.emit(
-                            robot_number, "unknown", "ARCS STATE UNAVAILABLE"
-                        )
+                        self.robot_state_snapshot.emit(robot_number, {"connected": False, "reason": "ARCS state unavailable"})
                         self.motion_ready_changed.emit(robot_number, False, "ARCS robot state is unavailable.")
                         self.error_occurred.emit(
                             f"Robot {robot_number}: {type(exc).__name__}: {exc}"
