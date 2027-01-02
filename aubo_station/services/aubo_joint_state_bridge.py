@@ -1,5 +1,6 @@
 """Publish measured joint states from all active ARCS robots to ROS 2."""
 
+import math
 import threading
 import time
 
@@ -181,6 +182,18 @@ class AuboJointStateBridge(QThread):
                                     continue
                         except Exception:
                             pass
+                        joint_temperatures = None
+                        joint_temperature_error = ""
+                        try:
+                            values = [float(value) for value in state.getJointTemperatures()]
+                            if len(values) != 6 or not all(math.isfinite(value) for value in values):
+                                raise RuntimeError(
+                                    f"Expected six finite joint temperatures, received {len(values)} values."
+                                )
+                            joint_temperatures = values
+                        except Exception as temperature_exc:
+                            joint_temperature_error = str(temperature_exc)
+
                         try:
                             safety_value = state.getSafetyModeType()
                             robot_mode_value = state.getRobotModeType()
@@ -193,7 +206,10 @@ class AuboJointStateBridge(QThread):
                                 "collision": bool(state.isCollisionOccurred()),
                                 "within_safety_limits": bool(state.isWithinSafetyLimits()),
                                 "steady": bool(state.isSteady()),
+                                "joint_positions": list(positions),
                                 "joint_speeds": list(speeds),
+                                "joint_temperatures": joint_temperatures,
+                                "joint_temperature_error": joint_temperature_error,
                             }
                         except Exception as status_exc:
                             snapshot = {"connected": True, "reason": f"Status read incomplete: {status_exc}"}
