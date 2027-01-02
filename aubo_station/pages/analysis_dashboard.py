@@ -7,6 +7,8 @@ import math
 from ..config import (
     ACTIVE_ROBOTS, LOG_DIRECTORY, ROBOT_STATUS_COLORS, ROBOT_STATUS_TEXTS,
     ROBOT_STATUS_SLOW_BLINK_HZ, ROBOT_STATUS_FAST_BLINK_HZ,
+    AUBO_JOINT_LIMIT_WARNING_MARGIN_DEG, AUBO_JOINT_LIMIT_DANGER_MARGIN_DEG,
+    AUBO_JOINT_TEMPERATURE_WARNING_C, AUBO_JOINT_TEMPERATURE_DANGER_C,
 )
 from ..services.log_manager import read_production_sessions
 
@@ -418,15 +420,30 @@ class RobotStatusCard(QFrame):
                     bar_value = max(
                         0, min(100, round((angle - minimum) / (maximum - minimum) * 100.0))
                     )
+                    limit_margin = min(angle - minimum, maximum - angle)
+                    bar_color = (
+                        COLORS["red"] if limit_margin <= AUBO_JOINT_LIMIT_DANGER_MARGIN_DEG
+                        else COLORS["yellow"] if limit_margin <= AUBO_JOINT_LIMIT_WARNING_MARGIN_DEG
+                        else COLORS["green"]
+                    )
                     self.joint_bars[index].setValue(bar_value)
+                    self.joint_bars[index].setStyleSheet(
+                        "QProgressBar { background:#172630; border:1px solid #304955; border-radius:4px; }"
+                        f"QProgressBar::chunk {{ background:{bar_color}; border-radius:3px; }}"
+                    )
                     self.joint_bars[index].setToolTip(
-                        f"ARCS limit: {minimum:+.1f}° to {maximum:+.1f}°"
+                        f"ARCS limit: {minimum:+.1f}° to {maximum:+.1f}° | "
+                        f"Remaining margin: {limit_margin:.1f}°"
                     )
                 except (TypeError, ValueError, OverflowError):
                     self.joint_bars[index].setValue(0)
                     self.joint_bars[index].setToolTip("Live joint limits unavailable")
             else:
                 self.joint_bars[index].setValue(0)
+                self.joint_bars[index].setStyleSheet(
+                    "QProgressBar { background:#172630; border:1px solid #304955; border-radius:4px; }"
+                    f"QProgressBar::chunk {{ background:{COLORS['muted']}; border-radius:3px; }}"
+                )
                 self.joint_bars[index].setToolTip("Live joint limits unavailable")
 
             temperature = None
@@ -440,8 +457,8 @@ class RobotStatusCard(QFrame):
             temp_label = self.joint_temperature_labels[index]
             temp_label.setText(f"{temperature:.1f}°C" if temperature is not None else "--")
             temp_color = (
-                COLORS["red"] if temperature is not None and temperature >= 65.0
-                else COLORS["yellow"] if temperature is not None and temperature >= 60.0
+                COLORS["red"] if temperature is not None and temperature >= AUBO_JOINT_TEMPERATURE_DANGER_C
+                else COLORS["yellow"] if temperature is not None and temperature >= AUBO_JOINT_TEMPERATURE_WARNING_C
                 else COLORS["green"] if temperature is not None
                 else COLORS["muted"]
             )
