@@ -110,7 +110,7 @@ def main():
     """)
     window = OperatorHMI()
 
-    # Feed measured ARCS joint positions to the shared robot_state_publisher.
+    # Feed measured ARCS joint states to ROS and live telemetry to Analysis.
     # This bridge is read-only and reconnects automatically if ARCS drops.
     aubo_joint_bridge = AuboJointStateBridge(window)
     robot_status_monitor = RobotStatusMonitor(window)
