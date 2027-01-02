@@ -354,7 +354,7 @@ class RobotStatusCard(QFrame):
         lamp.setObjectName("RobotStatusLamp")
         lamp.setFixedSize(28, 28)
         lamp.setStyleSheet(
-            f"background:qradialgradient(cx:0.50, cy:0.50, radius:1.0, fx:0.50, fy:0.50, stop:0 {status_color}, stop:0.72 {status_color}, stop:1 #172832); border:3px solid #D0D9DE; border-radius:11px;"
+            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {status_color}, stop:0.18 {status_color}, stop:0.58 {status_color}, stop:0.86 #34424B, stop:1 #172832); border:3px solid #D0D9DE; border-radius:11px;"
         )
         status_layout.addWidget(lamp)
         self.status_lamp = lamp
@@ -595,7 +595,7 @@ class AnalysisDashboard(QWidget):
         label.setText(str(result.get("text", ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"])).upper())
         label.setStyleSheet(f"color:{color};")
         lamp.setStyleSheet(
-            f"background:qradialgradient(cx:0.50, cy:0.50, radius:1.0, fx:0.50, fy:0.50, stop:0 {color}, stop:0.72 {color}, stop:1 #172832); border:3px solid #D0D9DE; border-radius:11px;"
+            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {color}, stop:0.18 {color}, stop:0.58 {color}, stop:0.86 #34424B, stop:1 #172832); border:3px solid #D0D9DE; border-radius:11px;"
         )
 
         timer.stop()
