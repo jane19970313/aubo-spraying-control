@@ -353,9 +353,7 @@ class RobotStatusCard(QFrame):
         lamp = QLabel()
         lamp.setObjectName("RobotStatusLamp")
         lamp.setFixedSize(28, 28)
-        lamp.setStyleSheet(
-            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {status_color}, stop:0.18 {status_color}, stop:0.58 {status_color}, stop:0.86 #34424B, stop:1 #172832); border:3px solid #D0D9DE; border-radius:14px;"
-        )
+        lamp.setObjectName("RobotStatusLampGray")
         status_layout.addWidget(lamp)
         self.status_lamp = lamp
         self.status_label = QLabel(ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"].upper())
