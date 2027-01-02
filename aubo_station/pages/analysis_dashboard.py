@@ -1,4 +1,4 @@
-"""Static, lightweight Analysis dashboard and history dialogs."""
+"""Live AUBO telemetry, production summary, and alarm dashboard."""
 
 from pathlib import Path
 from datetime import datetime
