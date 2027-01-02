@@ -65,7 +65,7 @@ class RobotStatusMonitor(QObject):
                 key = "UNDEFINED"
             elif robot is not None and self._reset_in_progress.get(int(robot), False):
                 key = "RESETTING"
-            elif runtime in {"PAUSED", "PAUSING"}:
+            elif runtime == "PAUSED":
                 key = "PAUSED"
             elif mode in {"BOOTING", "CONFIRMSAFETY"}:
                 key = "INITIALIZING"
@@ -83,7 +83,7 @@ class RobotStatusMonitor(QObject):
                     )
                 except (TypeError, ValueError, OverflowError):
                     moving = False
-                key = "MOVING" if runtime == "RUNNING" and moving else "CONNECTED_IDLE"
+                key = "MOVING" if moving else "CONNECTED_IDLE"
 
         color_key, mode_key = ROBOT_STATUS_DEFINITIONS.get(
             key, ROBOT_STATUS_DEFINITIONS["STATUS_UNKNOWN"]
