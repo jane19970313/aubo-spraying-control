@@ -195,7 +195,7 @@ def main():
     def on_painting_orchestrator_state(state, message):
         window.set_trajectory_process_state(state, message)
         robot_status_monitor.set_reset_in_progress(
-            state == "RESETTING" or state == "RESET_FAILED"
+            state == "RESETTING"
         )
         if state == "RUNNING":
             if message.startswith("START armed"):
