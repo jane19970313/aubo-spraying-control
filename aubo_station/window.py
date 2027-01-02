@@ -358,13 +358,13 @@ class OperatorHMI(QMainWindow):
             unit.setSpacing(8)
             housing = QFrame()
             housing.setObjectName("LampHousing")
-            housing.setFixedSize(76, 76)
+            housing.setFixedSize(86, 86)
             housing_layout = QVBoxLayout(housing)
             housing_layout.setContentsMargins(9, 9, 9, 9)
             housing_layout.setSpacing(0)
             lamp = QLabel()
             lamp.setObjectName("LampUnknown")
-            lamp.setFixedSize(54, 54)
+            lamp.setFixedSize(68, 68)
             lamp.setAlignment(Qt.AlignmentFlag.AlignCenter)
             housing_layout.addWidget(lamp, alignment=Qt.AlignmentFlag.AlignCenter)
             label = QLabel(f"ROBOT {number}")
@@ -654,7 +654,7 @@ class OperatorHMI(QMainWindow):
         color = str(result.get("color", ROBOT_STATUS_COLORS["GRAY"]))
         display_mode = str(result.get("display_mode", "slow_blink"))
         lamp.setStyleSheet(
-            f"background:{color}; border:4px solid #D0D9DE; border-radius:27px;"
+            f"background:{color}; border:2px solid #172832; border-radius:34px;"
         )
         housing.setObjectName("LampHousing")
         housing.style().unpolish(housing)
