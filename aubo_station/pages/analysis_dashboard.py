@@ -3,7 +3,7 @@
 from pathlib import Path
 from datetime import datetime
 
-from ..config import LOG_DIRECTORY, ROBOT_STATUS_COLORS
+from ..config import LOG_DIRECTORY, ROBOT_STATUS_COLORS, ROBOT_STATUS_TEXTS
 from ..services.log_manager import read_production_sessions
 
 from PySide6.QtCore import Qt
@@ -33,7 +33,6 @@ COLORS = {
 ROBOT_SAMPLE_DATA = (
     {
         "name": "ROBOT 1",
-        "status": "Running",
         "joints": (
             ("J1", "35.5°", "34.5°", 48),
             ("J2", "-12.4°", "34.5°", 34),
@@ -46,7 +45,6 @@ ROBOT_SAMPLE_DATA = (
     },
     {
         "name": "ROBOT 2",
-        "status": "Idle",
         "joints": (
             ("J1", "12.0°", "33.0°", 42),
             ("J2", "8.5°", "34.0°", 51),
@@ -59,7 +57,6 @@ ROBOT_SAMPLE_DATA = (
     },
     {
         "name": "ROBOT 3",
-        "status": "Faulted",
         "joints": (
             ("J1", "18.0°", "38.0°", 45),
             ("J2", "-5.0°", "61.0°", 32),
@@ -357,7 +354,7 @@ class RobotStatusCard(QFrame):
             f"background:{status_color}; border:2px solid #D7E3E8; border-radius:8px;"
         )
         status_layout.addWidget(lamp)
-        self.status_label = QLabel("STATUS UNKNOWN")
+        self.status_label = QLabel(ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"].upper())
         self.status_label.setObjectName("RobotState")
         self.status_label.setStyleSheet(f"color:{status_color};")
         status_layout.addWidget(self.status_label)
