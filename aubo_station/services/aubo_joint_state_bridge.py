@@ -156,12 +156,31 @@ class AuboJointStateBridge(QThread):
                         positions, speeds = read_joint_state(state)
                         entry["positions"] = positions
                         entry["speeds"] = speeds
+                        runtime_state = "UNKNOWN"
                         try:
                             runtime_machine = entry["rpc"].getRuntimeMachine()
-                            runtime_value = runtime_machine.getRuntimeState()
-                            runtime_state = getattr(runtime_value, "name", str(runtime_value).rsplit(".", 1)[-1])
+                            for runtime_getter in (
+                                "getRuntimeState", "getStatus", "getExecutionStatus"
+                            ):
+                                getter = getattr(runtime_machine, runtime_getter, None)
+                                if getter is None:
+                                    continue
+                                try:
+                                    runtime_value = getter()
+                                    runtime_name = getattr(
+                                        runtime_value, "name",
+                                        str(runtime_value).rsplit(".", 1)[-1],
+                                    )
+                                    runtime_name = str(runtime_name).strip()
+                                    if runtime_name and runtime_name.upper() not in {
+                                        "UNKNOWN", "NONE"
+                                    }:
+                                        runtime_state = runtime_name
+                                        break
+                                except Exception:
+                                    continue
                         except Exception:
-                            runtime_state = "UNKNOWN"
+                            pass
                         try:
                             safety_value = state.getSafetyModeType()
                             robot_mode_value = state.getRobotModeType()
