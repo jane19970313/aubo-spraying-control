@@ -387,10 +387,16 @@ class RobotStatusCard(QFrame):
         connected = bool(snapshot.get("connected", False))
         positions = snapshot.get("joint_positions")
         temperatures = snapshot.get("joint_temperatures")
+        joint_min = snapshot.get("joint_min_positions")
+        joint_max = snapshot.get("joint_max_positions")
         if not isinstance(positions, (list, tuple)) or len(positions) != 6:
             positions = None
         if not isinstance(temperatures, (list, tuple)) or len(temperatures) != 6:
             temperatures = None
+        if not isinstance(joint_min, (list, tuple)) or len(joint_min) != 6:
+            joint_min = None
+        if not isinstance(joint_max, (list, tuple)) or len(joint_max) != 6:
+            joint_max = None
 
         for index in range(6):
             angle = None
@@ -403,11 +409,25 @@ class RobotStatusCard(QFrame):
                 pass
             angle_label = self.joint_angle_labels[index]
             angle_label.setText(f"{angle:+.1f}°" if angle is not None else "--")
-            if angle is not None:
-                bar_value = max(0, min(100, round((angle + 180.0) / 360.0 * 100.0)))
-                self.joint_bars[index].setValue(bar_value)
+            if angle is not None and joint_min is not None and joint_max is not None:
+                try:
+                    minimum = math.degrees(float(joint_min[index]))
+                    maximum = math.degrees(float(joint_max[index]))
+                    if not math.isfinite(minimum) or not math.isfinite(maximum) or maximum <= minimum:
+                        raise ValueError("Invalid live joint limit.")
+                    bar_value = max(
+                        0, min(100, round((angle - minimum) / (maximum - minimum) * 100.0))
+                    )
+                    self.joint_bars[index].setValue(bar_value)
+                    self.joint_bars[index].setToolTip(
+                        f"ARCS limit: {minimum:+.1f}° to {maximum:+.1f}°"
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    self.joint_bars[index].setValue(0)
+                    self.joint_bars[index].setToolTip("Live joint limits unavailable")
             else:
                 self.joint_bars[index].setValue(0)
+                self.joint_bars[index].setToolTip("Live joint limits unavailable")
 
             temperature = None
             try:
