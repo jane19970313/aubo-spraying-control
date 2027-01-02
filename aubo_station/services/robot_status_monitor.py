@@ -67,11 +67,11 @@ class RobotStatusMonitor(QObject):
                 key = "RESETTING"
             elif runtime in {"PAUSED", "PAUSING"}:
                 key = "PAUSED"
-            elif mode in {"BOOTING", "BRAKERELEASING", "CONFIRMSAFETY"}:
-                key = "INITIALIZING" if mode in {"BOOTING", "CONFIRMSAFETY"} else "POWERING_ON"
-            elif mode in {"POWERON"} and not bool(snapshot.get("power_on", False)):
+            elif mode in {"BOOTING", "CONFIRMSAFETY"}:
+                key = "INITIALIZING"
+            elif mode in {"POWERON", "BRAKERELEASING"}:
                 key = "POWERING_ON"
-            elif mode in {"DISCONNECTED", "NOCONTROLLER"}:
+            elif mode in {"POWEROFF", "DISCONNECTED", "NOCONTROLLER"}:
                 key = "DISCONNECTED"
             else:
                 speeds = snapshot.get("joint_speeds") or ()
