@@ -1,4 +1,4 @@
-"""Live AUBO telemetry, production summary, and alarm dashboard."""
+"""Static, lightweight Analysis dashboard and history dialogs."""
 
 from pathlib import Path
 from datetime import datetime
@@ -10,12 +10,12 @@ from ..config import (
 )
 from ..services.log_manager import read_production_sessions
 
-from PySide6.QtCore import Qt, QTimer, QRectF
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
-    QPushButton, QTabWidget, QTableWidget,
+    QPushButton, QProgressBar, QTabWidget, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -32,6 +32,35 @@ COLORS = {
     "yellow": "#E0AD35",
     "red": "#E04452",
 }
+
+
+def _robot_svg():
+    return b"""<svg xmlns="http://www.w3.org/2000/svg" width="220" height="260" viewBox="0 0 220 260">
+      <defs>
+        <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#DDE8EC"/><stop offset=".35" stop-color="#8299A5"/>
+          <stop offset=".7" stop-color="#405967"/><stop offset="1" stop-color="#B6C7CD"/>
+        </linearGradient>
+        <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#53717F"/><stop offset="1" stop-color="#172B36"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="112" cy="238" rx="73" ry="10" fill="#02070B" opacity=".7"/>
+      <path d="M58 211h105l13 20H45Z" fill="url(#dark)" stroke="#78909B" stroke-width="2"/>
+      <path d="M75 210v-29h70v29Z" fill="url(#metal)" stroke="#D2E0E5" stroke-width="2"/>
+      <path d="M85 181 79 154l23-13 28 12-7 28Z" fill="url(#dark)" stroke="#AFC1C8" stroke-width="2"/>
+      <circle cx="111" cy="151" r="19" fill="#1A303B" stroke="#AFC1C8" stroke-width="5"/>
+      <circle cx="111" cy="151" r="7" fill="#16C7D9"/>
+      <path d="m96 137-26-38 17-13 37 37-4 20Z" fill="url(#metal)" stroke="#C5D5DB" stroke-width="2"/>
+      <path d="m70 99-17-30 17-14 26 32-7 19Z" fill="url(#dark)" stroke="#AFC1C8" stroke-width="2"/>
+      <circle cx="61" cy="65" r="16" fill="#1B303A" stroke="#AFC1C8" stroke-width="5"/>
+      <circle cx="61" cy="65" r="6" fill="#16C7D9"/>
+      <path d="m57 52-21-24 13-13 28 22-3 21Z" fill="url(#metal)" stroke="#C5D5DB" stroke-width="2"/>
+      <circle cx="43" cy="25" r="12" fill="#203945" stroke="#AFC1C8" stroke-width="4"/>
+      <path d="m39 14-10-8 7-5 15 9Z" fill="#DDE8EC"/>
+      <path d="M32 5 23 1M38 11 31 2" stroke="#DDE8EC" stroke-width="3" stroke-linecap="round"/>
+      <path d="M81 157 98 166M125 139l12-7" stroke="#DDE8EC" stroke-width="3" opacity=".7"/>
+    </svg>"""
 
 
 def _panel(title, parent=None):
@@ -199,7 +228,7 @@ class AlarmHistoryDialog(QDialog):
         layout.addWidget(table, 1)
 
         footer = QHBoxLayout()
-        note = QLabel("No ARCS alarm-history source is currently connected.")
+        note = QLabel("No recorded alarm events.")
         note.setObjectName("AnalysisMuted")
         footer.addWidget(note)
         footer.addStretch(1)
@@ -226,33 +255,35 @@ def _dialog_stylesheet():
 
 
 class RobotStatusCard(QFrame):
-    """Display measured telemetry for one six-axis AUBO robot."""
+    """Original Analysis robot card layout, populated only with live AUBO telemetry."""
 
     def __init__(self, robot_number, parent=None):
         super().__init__(parent)
         self.robot_number = int(robot_number)
         self.joint_angle_labels = {}
         self.joint_temperature_labels = {}
+        self.joint_bars = {}
         self.setObjectName("RobotStatusCard")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(11)
 
         header = QHBoxLayout()
         name = QLabel(f"ROBOT {self.robot_number}  ·  AUBO i5")
         name.setObjectName("RobotCardTitle")
         header.addWidget(name)
         header.addStretch(1)
-
         status_color = ROBOT_STATUS_COLORS["GRAY"]
         status_widget = QWidget()
         status_layout = QHBoxLayout(status_widget)
-        status_layout.setContentsMargins(4, 2, 4, 2)
-        status_layout.setSpacing(7)
+        status_layout.setContentsMargins(10, 6, 10, 6)
+        status_layout.setSpacing(9)
         lamp = QLabel()
         lamp.setObjectName("RobotStatusLamp")
-        lamp.setFixedSize(22, 22)
-        lamp.setStyleSheet(f"background:{status_color}; border:0; border-radius:11px;")
+        lamp.setFixedSize(28, 28)
+        lamp.setStyleSheet(
+            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {status_color}, stop:0.18 {status_color}, stop:0.58 {status_color}, stop:0.86 #34424B, stop:1 #172832); border:0; border-radius:14px;"
+        )
         status_layout.addWidget(lamp)
         self.status_lamp = lamp
         self.status_label = QLabel(ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"].upper())
@@ -264,93 +295,90 @@ class RobotStatusCard(QFrame):
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(8)
+        body.setSpacing(6)
 
         model = QLabel()
         model.setObjectName("RobotIllustration")
         model.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        model.setFixedWidth(126)
-        model.setFixedHeight(238)
+        model.setFixedWidth(150)
+        model.setFixedHeight(260)
+        model.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         image_path = Path(__file__).resolve().parent.parent / "assets" / "industrial_robot.svg"
         renderer = QSvgRenderer(str(image_path))
-        image = QPixmap(118, 226)
+        image = QPixmap(150, 240)
         image.fill(Qt.GlobalColor.transparent)
         if renderer.isValid():
             from PySide6.QtGui import QPainter
             painter = QPainter(image)
-            source_size = renderer.defaultSize()
-            scale = min(
-                image.width() / max(1, source_size.width()),
-                image.height() / max(1, source_size.height()),
-            )
-            draw_width = source_size.width() * scale
-            draw_height = source_size.height() * scale
-            target = QRectF(
-                (image.width() - draw_width) / 2.0,
-                (image.height() - draw_height) / 2.0,
-                draw_width,
-                draw_height,
-            )
-            renderer.render(painter, target)
+            renderer.render(painter)
             painter.end()
             model.setPixmap(image)
         else:
-            model.setText("AUBO i5")
+            model.setText("ROBOT IMAGE\nNOT FOUND")
             model.setStyleSheet("color:#91A9B5; font-size:13px; font-weight:800;")
         body.addWidget(model)
 
         joint_panel = QWidget()
         joint_layout = QVBoxLayout(joint_panel)
-        joint_layout.setContentsMargins(0, 2, 0, 0)
-        joint_layout.setSpacing(5)
+        joint_layout.setContentsMargins(0, 0, 0, 0)
+        joint_layout.setSpacing(4)
 
         column_header = QHBoxLayout()
-        column_header.setContentsMargins(0, 0, 0, 2)
-        column_header.setSpacing(5)
-        joint_heading = QLabel("JOINT")
-        joint_heading.setObjectName("JointColumnHeader")
-        joint_heading.setFixedWidth(38)
-        angle_heading = QLabel("ANGLE")
-        angle_heading.setObjectName("JointColumnHeader")
-        temperature_heading = QLabel("TEMP")
-        temperature_heading.setObjectName("JointColumnHeader")
-        temperature_heading.setFixedWidth(72)
-        temperature_heading.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        column_header.addWidget(joint_heading)
-        column_header.addWidget(angle_heading, 1)
-        column_header.addWidget(temperature_heading)
+        column_header.setSpacing(6)
+        column_header.addSpacing(38)
+        angle_header = QLabel("ANGLE")
+        angle_header.setObjectName("JointColumnHeader")
+        angle_header.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        column_header.addWidget(angle_header, 1)
+        temp_header = QLabel("TEMP")
+        temp_header.setObjectName("JointColumnHeader")
+        temp_header.setFixedWidth(72)
+        temp_header.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        column_header.addWidget(temp_header)
         joint_layout.addLayout(column_header)
 
-        for joint_index in range(6):
+        for index in range(6):
             row = QHBoxLayout()
-            row.setSpacing(5)
-            joint_label = QLabel(f"J{joint_index + 1}")
+            row.setSpacing(6)
+            joint_label = QLabel(f"J{index + 1}")
             joint_label.setObjectName("JointName")
             joint_label.setFixedWidth(38)
             row.addWidget(joint_label)
 
+            angle_cell = QWidget()
+            angle_layout = QHBoxLayout(angle_cell)
+            angle_layout.setContentsMargins(0, 0, 0, 0)
+            angle_layout.setSpacing(6)
+            bar = QProgressBar()
+            bar.setObjectName("JointRangeBar")
+            bar.setRange(0, 100)
+            bar.setValue(0)
+            bar.setTextVisible(False)
+            bar.setFixedHeight(21)
+            bar.setMinimumWidth(120)
+            bar.setStyleSheet(
+                "QProgressBar { background:#172630; border:1px solid #304955; border-radius:4px; }"
+                f"QProgressBar::chunk {{ background:{COLORS['cyan']}; border-radius:3px; }}"
+            )
+            angle_layout.addWidget(bar, 1)
             angle_label = QLabel("--")
             angle_label.setObjectName("JointAngle")
-            angle_label.setMinimumWidth(68)
+            angle_label.setMinimumWidth(70)
             angle_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-            row.addWidget(angle_label, 1)
+            angle_layout.addWidget(angle_label)
+            row.addWidget(angle_cell, 1)
 
-            temperature_label = QLabel("--")
-            temperature_label.setObjectName("JointTemperature")
-            temperature_label.setStyleSheet(f"color:{COLORS['muted']}; font-weight:800;")
-            temperature_label.setFixedWidth(72)
-            temperature_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            row.addWidget(temperature_label)
-
+            temp_label = QLabel("--")
+            temp_label.setObjectName("JointTemperature")
+            temp_label.setStyleSheet(f"color:{COLORS['muted']}; font-weight:800;")
+            temp_label.setFixedWidth(72)
+            temp_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(temp_label)
             joint_layout.addLayout(row)
-            self.joint_angle_labels[joint_index] = angle_label
-            self.joint_temperature_labels[joint_index] = temperature_label
+            self.joint_bars[index] = bar
+            self.joint_angle_labels[index] = angle_label
+            self.joint_temperature_labels[index] = temp_label
 
-        self.telemetry_label = QLabel("WAITING FOR LIVE ARCS DATA")
-        self.telemetry_label.setObjectName("AnalysisMuted")
-        self.telemetry_label.setWordWrap(True)
-        joint_layout.addStretch(1)
-        joint_layout.addWidget(self.telemetry_label)
         body.addWidget(joint_panel, 1)
         layout.addLayout(body, 1)
 
@@ -365,43 +393,39 @@ class RobotStatusCard(QFrame):
             temperatures = None
 
         for index in range(6):
+            angle = None
             try:
-                angle = math.degrees(float(positions[index])) if positions is not None else None
-                if angle is not None and not math.isfinite(angle):
-                    angle = None
+                if positions is not None:
+                    angle = math.degrees(float(positions[index]))
+                    if not math.isfinite(angle):
+                        angle = None
             except (TypeError, ValueError, OverflowError):
-                angle = None
-            self.joint_angle_labels[index].setText(f"{angle:+.1f}°" if angle is not None else "--")
+                pass
+            angle_label = self.joint_angle_labels[index]
+            angle_label.setText(f"{angle:+.1f}°" if angle is not None else "--")
+            if angle is not None:
+                bar_value = max(0, min(100, round((angle + 180.0) / 360.0 * 100.0)))
+                self.joint_bars[index].setValue(bar_value)
+            else:
+                self.joint_bars[index].setValue(0)
 
+            temperature = None
             try:
-                temperature = float(temperatures[index]) if temperatures is not None else None
-                if temperature is not None and not math.isfinite(temperature):
-                    temperature = None
+                if temperatures is not None:
+                    temperature = float(temperatures[index])
+                    if not math.isfinite(temperature):
+                        temperature = None
             except (TypeError, ValueError, OverflowError):
-                temperature = None
-            label = self.joint_temperature_labels[index]
-            label.setText(f"{temperature:.1f}°C" if temperature is not None else "--")
-            color = (
+                pass
+            temp_label = self.joint_temperature_labels[index]
+            temp_label.setText(f"{temperature:.1f}°C" if temperature is not None else "--")
+            temp_color = (
                 COLORS["red"] if temperature is not None and temperature >= 65.0
                 else COLORS["yellow"] if temperature is not None and temperature >= 60.0
                 else COLORS["green"] if temperature is not None
                 else COLORS["muted"]
             )
-            label.setStyleSheet(f"color:{color}; font-weight:800;")
-
-        if not connected:
-            self.telemetry_label.setText("ARCS DISCONNECTED · NO LIVE SAMPLE")
-        elif positions is None:
-            self.telemetry_label.setText("CONNECTED · JOINT DATA UNAVAILABLE")
-        elif temperatures is None:
-            detail = snapshot.get("joint_temperature_error", "")
-            self.telemetry_label.setText(
-                "LIVE JOINT ANGLES · TEMPERATURE UNAVAILABLE"
-                + (f" ({detail})" if detail else "")
-            )
-        else:
-            self.telemetry_label.setText("LIVE ARCS MEASUREMENTS")
-
+            temp_label.setStyleSheet(f"color:{temp_color}; font-weight:800;")
 
 class AnalysisDashboard(QWidget):
     """Analysis page matching the operator's three-robot / production / alarm sketch."""
@@ -429,10 +453,10 @@ class AnalysisDashboard(QWidget):
             QLabel#RobotCardTitle { color:#F0F6FA; font-size:19px; font-weight:900; letter-spacing:1px; }
             QLabel#RobotState { color:#F0F6FA; background:transparent; border:0; padding:0; font-size:15px; font-weight:900; }
             QLabel#RobotIllustration { background:#091720; border:1px solid #203A46; border-radius:9px; }
-            QLabel#JointColumnHeader { color:#9BB4C0; font-size:13px; font-weight:900; letter-spacing:.5px; }
-            QLabel#JointName { color:#D7E5EA; font-size:14px; font-weight:900; }
-            QLabel#JointAngle { color:#F0F7FA; font-size:16px; font-weight:900; font-family:monospace; }
-            QLabel#JointTemperature { font-size:14px; font-weight:900; font-family:monospace; }
+            QLabel#JointColumnHeader { color:#9BB4C0; font-size:17px; font-weight:900; letter-spacing:.5px; }
+            QLabel#JointName { color:#D7E5EA; font-size:16px; font-weight:900; }
+            QLabel#JointAngle { color:#F0F7FA; font-size:19px; font-weight:900; font-family:monospace; }
+            QLabel#JointTemperature { font-size:18px; font-weight:900; font-family:monospace; }
             QLabel#RobotStatusText { font-size:15px; font-weight:900; letter-spacing:1px; }
             QLabel#AnalysisSectionTitle { color:#C4F4F0; font-size:20px; font-weight:900; letter-spacing:1px; }
             QLabel#ProductionMetricLabel { color:#9FB6C9; font-size:15px; font-weight:700; }
@@ -491,11 +515,10 @@ class AnalysisDashboard(QWidget):
         view_alarms.clicked.connect(self._show_alarm_history)
         alarm_header.addWidget(view_alarms)
 
-        self.alarm_placeholder = QLabel("LIVE ALARM EVENT FEED IS NOT CONNECTED")
-        self.alarm_placeholder.setObjectName("AnalysisMuted")
-        self.alarm_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.alarm_placeholder.setWordWrap(True)
-        alarms_layout.addWidget(self.alarm_placeholder, 1)
+        no_alarm = QLabel("NO LIVE ALARM EVENTS")
+        no_alarm.setObjectName("AnalysisMuted")
+        no_alarm.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        alarms_layout.addWidget(no_alarm, 1)
         bottom_row.addWidget(alarms_panel, 1)
         root.addLayout(bottom_row, 2)
 
@@ -516,7 +539,9 @@ class AnalysisDashboard(QWidget):
 
         timer.stop()
         self.robot_status_phases[robot] = True
-        lamp.setStyleSheet(f"background:{color}; border:0; border-radius:11px;")
+        lamp.setStyleSheet(
+            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {color}, stop:0.18 {color}, stop:0.58 {color}, stop:0.86 #34424B, stop:1 #172832); border:0; border-radius:14px;"
+        )
         if display_mode == "slow_blink":
             hz = max(0.05, float(ROBOT_STATUS_SLOW_BLINK_HZ))
             timer.start(max(1, round(500.0 / hz)))
@@ -533,7 +558,9 @@ class AnalysisDashboard(QWidget):
         self.robot_status_phases[robot] = visible
         color = self.robot_status_colors.get(robot, ROBOT_STATUS_COLORS["GRAY"])
         fill = color if visible else "transparent"
-        lamp.setStyleSheet(f"background:{fill}; border:0; border-radius:11px;")
+        lamp.setStyleSheet(
+            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {fill}, stop:0.18 {fill}, stop:0.58 {fill}, stop:0.86 #34424B, stop:1 #172832); border:0; border-radius:14px;"
+        )
 
     def update_robot_telemetry(self, robot, snapshot):
         card = self.robot_cards.get(int(robot))
