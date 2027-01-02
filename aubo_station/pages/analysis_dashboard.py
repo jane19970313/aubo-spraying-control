@@ -3,7 +3,7 @@
 from pathlib import Path
 from datetime import datetime
 
-from ..config import LOG_DIRECTORY
+from ..config import LOG_DIRECTORY, ROBOT_STATUS_COLORS
 from ..services.log_manager import read_production_sessions
 
 from PySide6.QtCore import Qt
@@ -345,12 +345,7 @@ class RobotStatusCard(QFrame):
         name.setObjectName("RobotCardTitle")
         header.addWidget(name)
         header.addStretch(1)
-        status_color = {
-            "Running": COLORS["green"],
-            "Idle": "#8799A3",
-            "Stopped": COLORS["yellow"],
-            "Faulted": COLORS["red"],
-        }.get(robot_data["status"], "#8799A3")
+        status_color = ROBOT_STATUS_COLORS["GRAY"]
         status_widget = QWidget()
         status_layout = QHBoxLayout(status_widget)
         status_layout.setContentsMargins(10, 6, 10, 6)
@@ -362,7 +357,7 @@ class RobotStatusCard(QFrame):
             f"background:{status_color}; border:2px solid #D7E3E8; border-radius:8px;"
         )
         status_layout.addWidget(lamp)
-        self.status_label = QLabel(robot_data["status"].upper())
+        self.status_label = QLabel("STATUS UNKNOWN")
         self.status_label.setObjectName("RobotState")
         self.status_label.setStyleSheet(f"color:{status_color};")
         status_layout.addWidget(self.status_label)
@@ -475,6 +470,7 @@ class AnalysisDashboard(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("AnalysisDashboard")
+        self.robot_status_labels = {}
         self.production_records = _load_all_production_records()
         today = datetime.now().astimezone().date().isoformat()
         today_records = [item for item in self.production_records if item.get("date") == today]
@@ -513,6 +509,8 @@ class AnalysisDashboard(QWidget):
         top_row.setSpacing(12)
         for robot_data in ROBOT_SAMPLE_DATA:
             card = RobotStatusCard(robot_data)
+            robot_number = int(robot_data["name"].split()[-1])
+            self.robot_status_labels[robot_number] = card.status_label
             top_row.addWidget(card, 1)
         root.addLayout(top_row, 3)
 
@@ -574,6 +572,15 @@ class AnalysisDashboard(QWidget):
         alarms_layout.addStretch(1)
         bottom_row.addWidget(alarms_panel, 1)
         root.addLayout(bottom_row, 2)
+
+    def set_robot_status(self, robot, result):
+        label = self.robot_status_labels.get(int(robot))
+        if label is None or not isinstance(result, dict):
+            return
+        label.setText(str(result.get("text", "Status unknown")).upper())
+        label.setStyleSheet(
+            f"color:{result.get('color', ROBOT_STATUS_COLORS['GRAY'])};"
+        )
 
     @staticmethod
     def _add_metric(layout, row, column, caption, value, unit):
