@@ -671,6 +671,7 @@ class OperatorHMI(QMainWindow):
             timer.start(max(1, round(500.0 / hz)))
         else:
             timer.stop()
+        self.analysis_page.set_robot_status(robot, result)
 
     def _toggle_robot_lamp(self, robot):
         index = int(robot) - 1
