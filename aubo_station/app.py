@@ -19,6 +19,7 @@ from .services.csv_json_trajectory_manager import CsvJsonTrajectoryManager
 from .services.painting_orchestrator import PaintingOrchestrator
 from .services.megapose_pose_receiver import MegaPosePoseReceiver
 from .services.aubo_joint_state_bridge import AuboJointStateBridge
+from .services.robot_status_monitor import RobotStatusMonitor
 
 
 def main():
@@ -109,7 +110,9 @@ def main():
     # Feed measured ARCS joint positions to the shared robot_state_publisher.
     # This bridge is read-only and reconnects automatically if ARCS drops.
     aubo_joint_bridge = AuboJointStateBridge(window)
-    aubo_joint_bridge.robot_status_changed.connect(window.set_robot_status)
+    robot_status_monitor = RobotStatusMonitor(window)
+    aubo_joint_bridge.robot_state_snapshot.connect(robot_status_monitor.update_snapshot)
+    robot_status_monitor.status_changed.connect(window.set_robot_status)
     aubo_joint_bridge.motion_ready_changed.connect(window.set_robot_motion_readiness)
     aubo_joint_bridge.connection_changed.connect(
         lambda connected, message: print(
@@ -191,6 +194,9 @@ def main():
 
     def on_painting_orchestrator_state(state, message):
         window.set_trajectory_process_state(state, message)
+        robot_status_monitor.set_reset_in_progress(
+            state == "RESETTING" or state == "RESET_FAILED"
+        )
         if state == "RUNNING":
             if message.startswith("START armed"):
                 visualization.arm_product_motion()
