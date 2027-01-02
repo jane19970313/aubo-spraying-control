@@ -115,6 +115,7 @@ def main():
     aubo_joint_bridge = AuboJointStateBridge(window)
     robot_status_monitor = RobotStatusMonitor(window)
     aubo_joint_bridge.robot_state_snapshot.connect(robot_status_monitor.update_snapshot)
+    aubo_joint_bridge.robot_state_snapshot.connect(window.analysis_page.update_robot_telemetry)
     robot_status_monitor.status_changed.connect(window.set_robot_status)
     aubo_joint_bridge.motion_ready_changed.connect(window.set_robot_motion_readiness)
     aubo_joint_bridge.connection_changed.connect(
