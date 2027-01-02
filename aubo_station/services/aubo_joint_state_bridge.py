@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtCore import QThread, Signal
 
-from ..config import ACTIVE_ROBOTS, AUBO_ARCS_SETTING
+from ..config import (\n    ACTIVE_ROBOTS, AUBO_ARCS_SETTING,\n    AUBO_JOINT_STATE_UPDATE_HZ, AUBO_JOINT_TEMPERATURE_UPDATE_HZ,\n)
 from .aubo_sdk_connection import connect_arcs, read_joint_state
 
 
@@ -28,9 +28,11 @@ class AuboJointStateBridge(QThread):
     motion_ready_changed = Signal(int, bool, str)
     error_occurred = Signal(str)
 
-    def __init__(self, parent=None, poll_interval_s=0.1):
+    def __init__(self, parent=None, poll_interval_s=None):
         super().__init__(parent)
-        self.poll_interval_s = max(0.05, float(poll_interval_s))
+        configured_hz = max(0.1, float(AUBO_JOINT_STATE_UPDATE_HZ))
+        self.poll_interval_s = max(0.001, float(poll_interval_s)) if poll_interval_s is not None else 1.0 / configured_hz
+        self.temperature_interval_s = 1.0 / max(0.01, float(AUBO_JOINT_TEMPERATURE_UPDATE_HZ))
         self._stop_event = threading.Event()
 
     def stop(self):
@@ -109,6 +111,10 @@ class AuboJointStateBridge(QThread):
                     "robot": None,
                     "positions": None,
                     "speeds": None,
+                    "temperatures": None,
+                    "joint_min_positions": None,
+                    "joint_max_positions": None,
+                    "next_temperature_read": 0.0,
                     "next_retry": 0.0,
                 }
 
@@ -134,6 +140,18 @@ class AuboJointStateBridge(QThread):
                             entry["rpc"] = rpc
                             entry["robot"] = robot
                             entry["positions"], entry["speeds"] = read_joint_state(state)
+                            robot_config = robot.getRobotConfig()
+                            joint_min = [float(value) for value in robot_config.getLimitJointMinPositions()]
+                            joint_max = [float(value) for value in robot_config.getLimitJointMaxPositions()]
+                            if (
+                                len(joint_min) != 6 or len(joint_max) != 6
+                                or not all(math.isfinite(value) for value in joint_min + joint_max)
+                                or any(high <= low for low, high in zip(joint_min, joint_max))
+                            ):
+                                raise RuntimeError("ARCS returned invalid six-axis joint limits.")
+                            entry["joint_min_positions"] = joint_min
+                            entry["joint_max_positions"] = joint_max
+                            entry["next_temperature_read"] = 0.0
                             self.connection_changed.emit(
                                 True,
                                 f"Robot {robot_number}: ARCS connected "
@@ -182,17 +200,22 @@ class AuboJointStateBridge(QThread):
                                     continue
                         except Exception:
                             pass
-                        joint_temperatures = None
-                        joint_temperature_error = ""
-                        try:
-                            values = [float(value) for value in state.getJointTemperatures()]
-                            if len(values) != 6 or not all(math.isfinite(value) for value in values):
-                                raise RuntimeError(
-                                    f"Expected six finite joint temperatures, received {len(values)} values."
-                                )
-                            joint_temperatures = values
-                        except Exception as temperature_exc:
-                            joint_temperature_error = str(temperature_exc)
+                        now = time.monotonic()
+                        if now >= entry["next_temperature_read"]:
+                            try:
+                                values = [float(value) for value in state.getJointTemperatures()]
+                                if len(values) != 6 or not all(math.isfinite(value) for value in values):
+                                    raise RuntimeError(
+                                        f"Expected six finite joint temperatures, received {len(values)} values."
+                                    )
+                                entry["temperatures"] = values
+                                entry["temperature_error"] = ""
+                            except Exception as temperature_exc:
+                                entry["temperature_error"] = str(temperature_exc)
+                            entry["next_temperature_read"] = now + self.temperature_interval_s
+
+                        joint_temperatures = entry["temperatures"]
+                        joint_temperature_error = entry.get("temperature_error", "")
 
                         try:
                             safety_value = state.getSafetyModeType()
@@ -208,6 +231,8 @@ class AuboJointStateBridge(QThread):
                                 "steady": bool(state.isSteady()),
                                 "joint_positions": list(positions),
                                 "joint_speeds": list(speeds),
+                                "joint_min_positions": list(entry["joint_min_positions"]),
+                                "joint_max_positions": list(entry["joint_max_positions"]),
                                 "joint_temperatures": joint_temperatures,
                                 "joint_temperature_error": joint_temperature_error,
                             }
