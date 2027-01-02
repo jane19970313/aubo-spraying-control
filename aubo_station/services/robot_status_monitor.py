@@ -45,6 +45,16 @@ class RobotStatusMonitor(QObject):
             safety = self._enum_name(snapshot.get("safety_mode"))
             mode = self._enum_name(snapshot.get("robot_mode"))
             runtime = self._enum_name(snapshot.get("runtime_state"))
+            # Some pyaubo_sdk builds expose pybind enum values as integers.
+            runtime = {
+                "0": "RUNNING",
+                "1": "RETRACTING",
+                "2": "PAUSING",
+                "3": "PAUSED",
+                "4": "STEPPING",
+                "5": "STOPPING",
+                "6": "STOPPED",
+            }.get(runtime, runtime)
 
             # Highest-severity controller and emergency conditions take priority.
             if mode in {"ERROR", "FAULT"}:
