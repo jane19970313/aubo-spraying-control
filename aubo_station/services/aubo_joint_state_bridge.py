@@ -6,7 +6,10 @@ import time
 
 from PySide6.QtCore import QThread, Signal
 
-from ..config import (\n    ACTIVE_ROBOTS, AUBO_ARCS_SETTING,\n    AUBO_JOINT_STATE_UPDATE_HZ, AUBO_JOINT_TEMPERATURE_UPDATE_HZ,\n)
+from ..config import (
+    ACTIVE_ROBOTS, AUBO_ARCS_SETTING,
+    AUBO_JOINT_STATE_UPDATE_HZ, AUBO_JOINT_TEMPERATURE_UPDATE_HZ,
+)
 from .aubo_sdk_connection import connect_arcs, read_joint_state
 
 
