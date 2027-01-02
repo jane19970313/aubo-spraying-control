@@ -65,7 +65,7 @@ class RobotStatusMonitor(QObject):
                 key = "UNDEFINED"
             elif robot is not None and self._reset_in_progress.get(int(robot), False):
                 key = "RESETTING"
-            elif runtime == "PAUSED":
+            elif runtime in {"PAUSED", "PAUSING"}:
                 key = "PAUSED"
             elif mode in {"BOOTING", "CONFIRMSAFETY"}:
                 key = "INITIALIZING"
