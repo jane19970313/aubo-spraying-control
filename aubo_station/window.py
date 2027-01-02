@@ -654,7 +654,7 @@ class OperatorHMI(QMainWindow):
         color = str(result.get("color", ROBOT_STATUS_COLORS["GRAY"]))
         display_mode = str(result.get("display_mode", "slow_blink"))
         lamp.setStyleSheet(
-            f"background:{color}; border:2px solid #172832; border-radius:34px;"
+            f"background:qradialgradient(cx:0.50, cy:0.50, radius:1.0, fx:0.50, fy:0.50, stop:0 {color}, stop:0.72 {color}, stop:1 #172832); border:4px solid #D0D9DE; border-radius:27px;"
         )
         housing.setObjectName("LampHousing")
         housing.style().unpolish(housing)
