@@ -651,14 +651,20 @@ class OperatorHMI(QMainWindow):
             return
         lamp = self.robot_lamps[index]
         housing = self.robot_lamp_housings[index]
-        color = str(result.get("color", ROBOT_STATUS_COLORS["GRAY"]))
+        color_key = str(result.get("color_key", "GRAY")).strip().upper()
         display_mode = str(result.get("display_mode", "slow_blink"))
-        lamp.setStyleSheet(
-            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {color}, stop:0.18 {color}, stop:0.58 {color}, stop:0.86 #34424B, stop:1 #172832); border:4px solid #D0D9DE; border-radius:27px;"
-        )
-        housing.setObjectName("LampHousing")
-        housing.style().unpolish(housing)
-        housing.style().polish(housing)
+        lamp_name = {
+            "BLUE": "LampBlue", "GREEN": "LampGreen", "ORANGE": "LampOrange",
+            "YELLOW": "LampYellow", "RED": "LampRed", "GRAY": "LampUnknown",
+        }.get(color_key, "LampUnknown")
+        housing_name = {"GREEN": "LampHousingGreen", "RED": "LampHousingRed"}.get(color_key, "LampHousing")
+        lamp.setObjectName(lamp_name)
+        housing.setObjectName(housing_name)
+        for widget in (lamp, housing):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+            widget.update()
+        
         timer = self._robot_lamp_timers[robot]
         timer.stop()
         self._robot_lamp_phases[robot] = True
