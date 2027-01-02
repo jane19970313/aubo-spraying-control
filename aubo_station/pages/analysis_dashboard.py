@@ -591,13 +591,20 @@ class AnalysisDashboard(QWidget):
             return
 
         color = str(result.get("color", ROBOT_STATUS_COLORS["GRAY"]))
+        color_key = str(result.get("color_key", "GRAY")).strip().upper()
         display_mode = str(result.get("display_mode", "slow_blink"))
         label.setText(str(result.get("text", ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"])).upper())
         label.setStyleSheet(f"color:{color};")
-        lamp.setStyleSheet(
-            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {color}, stop:0.18 {color}, stop:0.58 {color}, stop:0.86 #34424B, stop:1 #172832); border:3px solid #D0D9DE; border-radius:11px;"
-        )
-
+        lamp_name = {
+            "BLUE": "RobotStatusLampBlue", "GREEN": "RobotStatusLampGreen",
+            "ORANGE": "RobotStatusLampOrange", "YELLOW": "RobotStatusLampYellow",
+            "RED": "RobotStatusLampRed", "GRAY": "RobotStatusLampGray",
+        }.get(color_key, "RobotStatusLampUnknown")
+        lamp.setObjectName(lamp_name)
+        lamp.style().unpolish(lamp)
+        lamp.style().polish(lamp)
+        lamp.update()
+        
         timer.stop()
         self.robot_status_phases[robot] = True
         lamp.show()
