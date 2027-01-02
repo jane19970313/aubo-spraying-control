@@ -353,7 +353,9 @@ class RobotStatusCard(QFrame):
         lamp = QLabel()
         lamp.setObjectName("RobotStatusLamp")
         lamp.setFixedSize(28, 28)
-        lamp.setObjectName("RobotStatusLampGray")
+        lamp.setStyleSheet(
+            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {status_color}, stop:0.18 {status_color}, stop:0.58 {status_color}, stop:0.86 #34424B, stop:1 #172832); border:3px solid #D0D9DE; border-radius:14px;"
+        )
         status_layout.addWidget(lamp)
         self.status_lamp = lamp
         self.status_label = QLabel(ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"].upper())
@@ -593,15 +595,9 @@ class AnalysisDashboard(QWidget):
         display_mode = str(result.get("display_mode", "slow_blink"))
         label.setText(str(result.get("text", ROBOT_STATUS_TEXTS["STATUS_UNKNOWN"])).upper())
         label.setStyleSheet(f"color:{color};")
-        lamp_name = {
-            "BLUE": "RobotStatusLampBlue", "GREEN": "RobotStatusLampGreen",
-            "ORANGE": "RobotStatusLampOrange", "YELLOW": "RobotStatusLampYellow",
-            "RED": "RobotStatusLampRed", "GRAY": "RobotStatusLampGray",
-        }.get(color_key, "RobotStatusLampUnknown")
-        lamp.setObjectName(lamp_name)
-        lamp.style().unpolish(lamp)
-        lamp.style().polish(lamp)
-        lamp.update()
+        lamp.setStyleSheet(
+            f"background:qradialgradient(cx:0.34, cy:0.28, radius:1.0, fx:0.34, fy:0.28, stop:0 {color}, stop:0.18 {color}, stop:0.58 {color}, stop:0.86 #34424B, stop:1 #172832); border:3px solid #D0D9DE; border-radius:14px;"
+        )
         
         timer.stop()
         self.robot_status_phases[robot] = True
