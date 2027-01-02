@@ -15,7 +15,10 @@ from PySide6.QtWidgets import (
     QMessageBox, QGraphicsBlurEffect,
 )
 
-from .config import ACTIVE_ROBOTS, HOOK_CORRECTION_LIMIT_DEG, ADMIN_PASSWORD
+from .config import (
+    ACTIVE_ROBOTS, HOOK_CORRECTION_LIMIT_DEG, ADMIN_PASSWORD,
+    ROBOT_STATUS_COLORS, ROBOT_STATUS_SLOW_BLINK_HZ, ROBOT_STATUS_FAST_BLINK_HZ,
+)
 from .widgets.pose_status_overlay import PoseStatusOverlay, ViewContent
 from .widgets.product_select_dialog import ObjectSelectDialog
 from .pages.analysis_dashboard import AnalysisDashboard
@@ -348,6 +351,8 @@ class OperatorHMI(QMainWindow):
         lamp_row.setSpacing(10)
         self.robot_lamps = []
         self.robot_lamp_housings = []
+        self._robot_lamp_timers = {}
+        self._robot_lamp_phases = {}
         for number in (1, 2, 3):
             unit = QVBoxLayout()
             unit.setSpacing(8)
@@ -370,6 +375,10 @@ class OperatorHMI(QMainWindow):
             lamp_row.addLayout(unit, 1)
             self.robot_lamps.append(lamp)
             self.robot_lamp_housings.append(housing)
+            timer = QTimer(self)
+            timer.timeout.connect(lambda robot_id=number: self._toggle_robot_lamp(robot_id))
+            self._robot_lamp_timers[number] = timer
+            self._robot_lamp_phases[number] = True
         robot_layout.addLayout(lamp_row)
         rail.addWidget(self.robot_frame, 0)
 
@@ -635,30 +644,41 @@ class OperatorHMI(QMainWindow):
             painted_label.setDigitCount(max(4, len(str(painted_value))))
             painted_label.display(str(painted_value))
 
-    def set_robot_status(self, robot, status, message):
-        index = int(robot) - 1
-        if index < 0 or index >= len(self.robot_lamps):
+    def set_robot_status(self, robot, result):
+        robot = int(robot)
+        index = robot - 1
+        if index < 0 or index >= len(self.robot_lamps) or not isinstance(result, dict):
             return
         lamp = self.robot_lamps[index]
         housing = self.robot_lamp_housings[index]
-        normalized_status = str(status).strip().lower()
-        object_name = {
-            "green": "LampGreen",
-            "red": "LampRed",
-        }.get(normalized_status, "LampUnknown")
-        housing_name = {
-            "green": "LampHousingGreen",
-            "red": "LampHousingRed",
-        }.get(normalized_status, "LampHousing")
-        lamp.setObjectName(object_name)
-        housing.setObjectName(housing_name)
-        status_message = str(message or normalized_status).strip()
-        lamp.setToolTip(status_message)
-        housing.setToolTip(status_message)
-        for widget in (lamp, housing):
-            widget.style().unpolish(widget)
-            widget.style().polish(widget)
-            widget.update()
+        color = str(result.get("color", ROBOT_STATUS_COLORS["GRAY"]))
+        display_mode = str(result.get("display_mode", "slow_blink"))
+        lamp.setStyleSheet(
+            f"background:{color}; border:4px solid #D0D9DE; border-radius:27px;"
+        )
+        housing.setObjectName("LampHousing")
+        housing.style().unpolish(housing)
+        housing.style().polish(housing)
+        timer = self._robot_lamp_timers[robot]
+        timer.stop()
+        self._robot_lamp_phases[robot] = True
+        lamp.show()
+        if display_mode == "slow_blink":
+            hz = max(0.05, float(ROBOT_STATUS_SLOW_BLINK_HZ))
+            timer.start(max(1, round(500.0 / hz)))
+        elif display_mode == "fast_blink":
+            hz = max(0.05, float(ROBOT_STATUS_FAST_BLINK_HZ))
+            timer.start(max(1, round(500.0 / hz)))
+        else:
+            timer.stop()
+
+    def _toggle_robot_lamp(self, robot):
+        index = int(robot) - 1
+        if index < 0 or index >= len(self.robot_lamps):
+            return
+        visible = not self._robot_lamp_phases.get(robot, True)
+        self._robot_lamp_phases[robot] = visible
+        self.robot_lamps[index].setVisible(visible)
 
     def _line(self):
         line = QFrame()
