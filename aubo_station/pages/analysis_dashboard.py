@@ -10,7 +10,7 @@ from ..config import (
 )
 from ..services.log_manager import read_production_sessions
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QRectF
 from PySide6.QtGui import QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -278,7 +278,20 @@ class RobotStatusCard(QFrame):
         if renderer.isValid():
             from PySide6.QtGui import QPainter
             painter = QPainter(image)
-            renderer.render(painter)
+            source_size = renderer.defaultSize()
+            scale = min(
+                image.width() / max(1, source_size.width()),
+                image.height() / max(1, source_size.height()),
+            )
+            draw_width = source_size.width() * scale
+            draw_height = source_size.height() * scale
+            target = QRectF(
+                (image.width() - draw_width) / 2.0,
+                (image.height() - draw_height) / 2.0,
+                draw_width,
+                draw_height,
+            )
+            renderer.render(painter, target)
             painter.end()
             model.setPixmap(image)
         else:
