@@ -163,3 +163,68 @@ ADMIN_PASSWORD = "JINCAI"
 
 # 1: retain the synthetic MegaPose input; 0: use the live RealSense MegaPose process.
 USE_FAKE_MEGAPOSE = 1
+
+# ============================================================
+# AUBO ROBOT STATUS INDICATOR CONFIGURATION
+# Main screen: lamp only. Analysis screen: configured description.
+# ============================================================
+
+ROBOT_STATUS_COLORS = {
+    "BLUE": "#2196F3",
+    "GREEN": "#00C853",
+    "ORANGE": "#FF9800",
+    "YELLOW": "#FFEB3B",
+    "RED": "#F44336",
+    "GRAY": "#808080",
+}
+
+ROBOT_STATUS_SLOW_BLINK_HZ = 0.5
+ROBOT_STATUS_FAST_BLINK_HZ = 2.0
+ROBOT_STATUS_MOTION_SPEED_THRESHOLD_RAD_S = 0.01
+
+ROBOT_STATUS_DISPLAY_MODES = {
+    "STEADY": "steady",
+    "SLOW_BLINK": "slow_blink",
+    "FAST_BLINK": "fast_blink",
+}
+
+ROBOT_STATUS_TEXTS = {
+    "INITIALIZING": "Initializing",
+    "POWERING_ON": "Powering on",
+    "CONNECTED_IDLE": "Connected · Idle",
+    "MOVING": "Moving",
+    "PROTECTIVE_STOP": "Protective stop",
+    "SAFEGUARD_STOP": "Safeguard stop",
+    "VIOLATION": "Safety violation",
+    "RECOVERY": "Recovery",
+    "PAUSED": "Paused",
+    "RESETTING": "Resetting",
+    "EMERGENCY_STOP": "Emergency stop",
+    "FAULT": "Fault",
+    "COLLISION": "Collision",
+    "CONTROLLER_ERROR": "Controller error",
+    "DISCONNECTED": "Disconnected",
+    "UNDEFINED": "Undefined",
+    "STATUS_UNKNOWN": "Status unknown",
+}
+
+# Each status maps to one palette color and one display mode.
+ROBOT_STATUS_DEFINITIONS = {
+    "INITIALIZING": ("BLUE", "SLOW_BLINK"),
+    "POWERING_ON": ("BLUE", "SLOW_BLINK"),
+    "CONNECTED_IDLE": ("GREEN", "STEADY"),
+    "MOVING": ("GREEN", "SLOW_BLINK"),
+    "PROTECTIVE_STOP": ("ORANGE", "FAST_BLINK"),
+    "SAFEGUARD_STOP": ("ORANGE", "FAST_BLINK"),
+    "VIOLATION": ("ORANGE", "FAST_BLINK"),
+    "RECOVERY": ("ORANGE", "FAST_BLINK"),
+    "PAUSED": ("YELLOW", "STEADY"),
+    "RESETTING": ("YELLOW", "SLOW_BLINK"),
+    "EMERGENCY_STOP": ("RED", "FAST_BLINK"),
+    "FAULT": ("RED", "FAST_BLINK"),
+    "COLLISION": ("RED", "FAST_BLINK"),
+    "CONTROLLER_ERROR": ("RED", "FAST_BLINK"),
+    "DISCONNECTED": ("GRAY", "SLOW_BLINK"),
+    "UNDEFINED": ("GRAY", "SLOW_BLINK"),
+    "STATUS_UNKNOWN": ("GRAY", "SLOW_BLINK"),
+}
