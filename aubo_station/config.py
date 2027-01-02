@@ -170,12 +170,12 @@ USE_FAKE_MEGAPOSE = 1
 # ============================================================
 
 ROBOT_STATUS_COLORS = {
-    "BLUE": "#2196F3",
-    "GREEN": "#00C853",
-    "ORANGE": "#FF9800",
-    "YELLOW": "#FFEB3B",
-    "RED": "#F44336",
-    "GRAY": "#808080",
+    "BLUE": "#168BFF",
+    "GREEN": "#00E676",
+    "ORANGE": "#FF8700",
+    "YELLOW": "#FFD600",
+    "RED": "#FF1744",
+    "GRAY": "#9AA4AE",
 }
 
 ROBOT_STATUS_SLOW_BLINK_HZ = 0.5
